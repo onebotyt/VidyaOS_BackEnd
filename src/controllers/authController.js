@@ -423,7 +423,14 @@ class AuthController {
                 // Clean URL redirect: Zero tokens in query string!
                 window.location.href = origin + target;
               } else {
-                window.location.href = origin + '/faculty/profile/index.html?google_linked=1';
+                const roles = Array.isArray(payload.roles) ? payload.roles : [];
+                let profilePath = '/faculty/profile/index.html?google_linked=1';
+                if (roles.includes('SYSTEM_ADMIN') || roles.includes('ADMIN')) {
+                  profilePath = '/admin/profile/index.html?google_linked=1';
+                } else if (roles.includes('STUDENT')) {
+                  profilePath = '/student/profile/index.html?google_linked=1';
+                }
+                window.location.href = origin + profilePath;
               }
             }
           </script>
