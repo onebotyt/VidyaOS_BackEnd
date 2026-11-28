@@ -316,7 +316,7 @@ class AuthService {
         `SELECT u.id, u.username, u.email, u.phone, u.password_hash, u.temp_password_hash, u.must_change_password, u.status
          FROM users u
          JOIN user_roles ur ON u.id = ur.user_id
-         WHERE ur.role = 'SYSTEM_ADMIN' LIMIT 1`
+         WHERE ur.role IN ('SYSTEM_ADMIN', 'ADMIN') LIMIT 1`
       );
     } else if (cred.type === 'IDENTIFIER') {
       users = await query(
@@ -343,13 +343,18 @@ class AuthService {
 
     const roles = await query(`SELECT role FROM user_roles WHERE user_id = ?`, [user.id]);
     const userRoles = roles.map(r => r.role);
-    if (!userRoles.includes('TEACHER') && !userRoles.includes('SYSTEM_ADMIN')) {
+    const hasFacultyOrAdminRole = userRoles.some(r =>
+      ['TEACHER', 'FACULTY', 'HOD', 'CLASS_TEACHER', 'ADMIN', 'SYSTEM_ADMIN', 'COMMON_FACULTY_MANAGER'].includes(r)
+    );
+    if (!hasFacultyOrAdminRole) {
       throw { status: 401, code: 'UNAUTHORIZED', message: GENERIC_AUTH_ERROR_MSG };
     }
 
+    const trimmedPass = (password || '').trim();
+
     // First-time login with temporary password
     if (user.status === 'PROVISIONED' || user.must_change_password) {
-      const matchTemp = user.temp_password_hash ? await bcrypt.compare(password, user.temp_password_hash) : false;
+      const matchTemp = user.temp_password_hash ? await bcrypt.compare(trimmedPass, user.temp_password_hash) : false;
       if (!matchTemp) {
         throw { status: 401, code: 'UNAUTHORIZED', message: GENERIC_AUTH_ERROR_MSG };
       }
@@ -373,7 +378,6 @@ class AuthService {
       throw { status: 403, code: 'FORBIDDEN', message: `Account status: ${user.status}. Contact administrator.` };
     }
 
-    const trimmedPass = (password || '').trim();
     const isMatch = user.password_hash ? await bcrypt.compare(trimmedPass, user.password_hash) : false;
     if (!isMatch) {
       throw { status: 401, code: 'UNAUTHORIZED', message: GENERIC_AUTH_ERROR_MSG };
@@ -522,8 +526,8 @@ class AuthService {
          WHERE u.phone = ? OR s.phone = ?`,
         [cred.value, cred.value]
       );
-    } else if (cred.type === 'UBTER_ROLL_NO') {
-      // ONLY allowed if student account actually has this 11-digit UBTER Roll No!
+    } else if (cred.type === 'UBTER_ROLL_NO' || cred.type === 'IDENTIFIER') {
+      // Allow 11-digit UBTER Roll No, alphanumeric enrollment/registration no, or username
       users = await query(
         `SELECT u.id, u.username, u.email, u.phone, u.password_hash, u.temp_password_hash, u.must_change_password, u.status, u.rejection_reason
          FROM users u 
@@ -535,7 +539,6 @@ class AuthService {
         [cred.value, cred.value, cred.value, cred.value]
       );
     } else {
-      // Any other identifier (username, reg no, non-11-digit enrollment) is NOT permitted for student login
       throw { status: 401, code: 'UNAUTHORIZED', message: GENERIC_AUTH_ERROR_MSG };
     }
 
@@ -570,9 +573,11 @@ class AuthService {
       [user.id]
     ))[0];
 
+    const trimmedPass = (password || '').trim();
+
     // Provisioned: use temp password
     if (user.status === 'PROVISIONED' || user.must_change_password) {
-      const matchTemp = user.temp_password_hash ? await bcrypt.compare(password, user.temp_password_hash) : false;
+      const matchTemp = user.temp_password_hash ? await bcrypt.compare(trimmedPass, user.temp_password_hash) : false;
       if (!matchTemp) throw { status: 401, code: 'UNAUTHORIZED', message: GENERIC_AUTH_ERROR_MSG };
 
       const activationToken = generateActivationToken(user);
@@ -591,7 +596,6 @@ class AuthService {
       };
     }
 
-    const trimmedPass = (password || '').trim();
     const isMatch = user.password_hash ? await bcrypt.compare(trimmedPass, user.password_hash) : false;
     if (!isMatch) throw { status: 401, code: 'UNAUTHORIZED', message: GENERIC_AUTH_ERROR_MSG };
 
