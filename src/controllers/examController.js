@@ -324,7 +324,8 @@ class ExamController {
     try {
       const [exam] = await query('SELECT * FROM assessments WHERE id = ? AND type != ?', [req.params.id, 'ASSIGNMENT']);
       if (!exam) return res.status(404).json({ success: false, error: { code: 'NOT_FOUND', message: 'Class test not found' } });
-      if (req.user.role !== 'SYSTEM_ADMIN' && exam.created_by !== req.user.id) {
+      const isAdmin = Array.isArray(req.user.roles) && (req.user.roles.includes('SYSTEM_ADMIN') || req.user.roles.includes('ADMIN'));
+      if (!isAdmin && exam.created_by !== req.user.id) {
         return res.status(403).json({ success: false, error: { code: 'FORBIDDEN', message: 'You can only delete your own class tests' } });
       }
       await examModel.deleteExam(req.params.id);

@@ -22,7 +22,7 @@ class DeviceModel {
     const devices = await query(
       `SELECT d.id, d.device_uid, d.name, d.is_active, d.last_heartbeat_at,
               d.department_id, d.department_id as branch_id, d.year, d.semester,
-              d.assigned_years, d.assigned_semesters, d.secret_key, d.secret_hash,
+              d.assigned_years, d.assigned_semesters,
               d.firmware_version, d.battery_voltage, d.battery_pct, d.is_charging,
               d.offline_queue_count, d.w25q32_used_kb, d.as608_enrolled_count,
               d.wifi_rssi, d.ip_address,

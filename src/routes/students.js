@@ -16,17 +16,18 @@ const requireRole = require('../middleware/requireRole');
 const { requireDepartmentFaculty } = require('../middleware/requireScope');
 const validate = require('../middleware/validate');
 const StudentController = require('../controllers/studentController');
+const HodFacultyStudentsController = require('../controllers/hod-faculty-students');
 const TeachingGroupController = require('../controllers/teachingGroupController');
 
 // ==========================================
-// Department Roster & Students Management
+// Department Roster & Students Management (Shared Faculty + HOD)
 // ==========================================
 
 // @route   GET /api/v1/students
 // @desc    Retrieve department student roster with optional cohort & search filters
-// @access  Protected (TEACHER, SYSTEM_ADMIN)
-// @handler StudentController.getStudents() -> StudentModel.getStudents()
-router.get('/', auth, requireRole('TEACHER', 'FACULTY', 'HOD', 'SYSTEM_ADMIN'), StudentController.getStudents);
+// @access  Protected (TEACHER, FACULTY, HOD, SYSTEM_ADMIN)
+// @handler HodFacultyStudentsController.getStudents() -> HodFacultyStudentsModel.getStudents()
+router.get('/', auth, requireRole('TEACHER', 'FACULTY', 'HOD', 'SYSTEM_ADMIN'), HodFacultyStudentsController.getStudents);
 
 // ==========================================
 // Student Self-Service Profile & Attendance
@@ -120,13 +121,13 @@ router.post(
     body('semester').isInt({ min: 1, max: 6 }).withMessage('Semester must be between 1 and 6'),
     validate
   ],
-  StudentController.provisionStudent
+  HodFacultyStudentsController.provisionStudent
 );
 
 // @route   POST /api/v1/students/provision/bulk
 // @desc    Bulk provision student cohort from roster array
 // @access  Protected (TEACHER, Department Faculty)
-// @handler StudentController.bulkProvision() -> StudentModel.provisionStudentTransaction()
+// @handler HodFacultyStudentsController.bulkProvision() -> HodFacultyStudentsModel.provisionStudentTransaction()
 router.post(
   '/provision/bulk',
   auth,
@@ -140,7 +141,7 @@ router.post(
     body('students').isArray({ min: 1 }).withMessage('Array of students is required'),
     validate
   ],
-  StudentController.bulkProvision
+  HodFacultyStudentsController.bulkProvision
 );
 
 // ==========================================
@@ -150,19 +151,19 @@ router.post(
 // @route   GET /api/v1/students/registrations/pending
 // @desc    List pending self-registration requests for department review
 // @access  Protected (TEACHER, Department Faculty)
-// @handler StudentController.listPendingRegistrations() -> StudentModel.listPendingRegistrations()
-router.get('/registrations/pending', auth, requireRole('TEACHER'), requireDepartmentFaculty(), StudentController.listPendingRegistrations);
+// @handler HodFacultyStudentsController.listPendingRegistrations() -> HodFacultyStudentsModel.listPendingRegistrations()
+router.get('/registrations/pending', auth, requireRole('TEACHER'), requireDepartmentFaculty(), HodFacultyStudentsController.listPendingRegistrations);
 
 // @route   GET /api/v1/students/registrations/count
 // @desc    Count pending self-registrations for badge display
 // @access  Protected (TEACHER, Department Faculty)
-// @handler StudentController.countPendingRegistrations() -> StudentModel.countPendingRegistrations()
-router.get('/registrations/count', auth, requireRole('TEACHER'), requireDepartmentFaculty(), StudentController.countPendingRegistrations);
+// @handler HodFacultyStudentsController.countPendingRegistrations() -> HodFacultyStudentsModel.countPendingRegistrations()
+router.get('/registrations/count', auth, requireRole('TEACHER'), requireDepartmentFaculty(), HodFacultyStudentsController.countPendingRegistrations);
 
 // @route   POST /api/v1/students/registrations/:id/adjudicate
 // @desc    Approve or reject a student self-registration request
 // @access  Protected (TEACHER, Department Faculty)
-// @handler StudentController.adjudicateRegistration() -> StudentModel.adjudicateRegistrationTransaction()
+// @handler HodFacultyStudentsController.adjudicateRegistration() -> HodFacultyStudentsModel.adjudicateRegistrationTransaction()
 router.post(
   ['/registrations/:id/adjudicate', '/registrations/:id/approve', '/:id/approve'],
   auth,
@@ -175,17 +176,17 @@ router.post(
     body('class_roll_no').optional(),
     validate
   ],
-  StudentController.adjudicateRegistration
+  HodFacultyStudentsController.adjudicateRegistration
 );
 
 // ==========================================
-// Department Transfers & Academic Dossier
+// Department Transfers
 // ==========================================
 
 // @route   POST /api/v1/students/:id/transfer-department
 // @desc    Transfer student to another department with historical enrollment preserved
 // @access  Protected (TEACHER [HOD] or SYSTEM_ADMIN)
-// @handler StudentController.transferDepartment() -> StudentModel.transferDepartmentTransaction()
+// @handler HodFacultyStudentsController.transferDepartment() -> HodFacultyStudentsModel.transferDepartmentTransaction()
 router.post(
   '/:id/transfer-department',
   auth,
@@ -195,19 +196,13 @@ router.post(
     body('reason').optional().trim(),
     validate
   ],
-  StudentController.transferDepartment
+  HodFacultyStudentsController.transferDepartment
 );
 
 // @route   GET /api/v1/students/:id/department-history
 // @desc    View department transfer history of a student
 // @access  Protected (Self student or Faculty)
-// @handler StudentController.getDepartmentHistory() -> StudentModel.getDepartmentHistory()
-router.get('/:id/department-history', auth, StudentController.getDepartmentHistory);
-
-// @route   GET /api/v1/students/:id/academic-dossier
-// @desc    Retrieve full multi-semester academic dossier (attendance, assignments, exams)
-// @access  Protected (Self student or Faculty)
-// @handler StudentController.getAcademicDossier() -> StudentModel.getAcademicDossierRaw()
-router.get('/:id/academic-dossier', auth, StudentController.getAcademicDossier);
+// @handler HodFacultyStudentsController.getDepartmentHistory() -> HodFacultyStudentsModel.getDepartmentHistory()
+router.get('/:id/department-history', auth, HodFacultyStudentsController.getDepartmentHistory);
 
 module.exports = router;

@@ -14,6 +14,7 @@ const { body } = require('express-validator');
 const validate = require('../middleware/validate');
 const { authLimiter } = require('../middleware/rateLimiter');
 const auth = require('../middleware/auth');
+const requireRole = require('../middleware/requireRole');
 const AuthController = require('../controllers/authController');
 
 // ==========================================
@@ -117,6 +118,8 @@ router.get('/google/callback', AuthController.handleGoogleCallback);
 // @handler AuthController.saveGoogleCredentials()
 router.post(
   '/google/save-credentials',
+  auth,
+  requireRole('SYSTEM_ADMIN', 'ADMIN'),
   [
     body('client_id').trim().notEmpty().withMessage('Client ID is required'),
     validate
@@ -146,10 +149,7 @@ router.post(
   '/google',
   authLimiter,
   [
-    body('id_token').custom((val, { req }) => {
-      if (val || req.body.email) return true;
-      throw new Error('Google ID token or email required');
-    }),
+    body('id_token').notEmpty().withMessage('Google ID token required'),
     validate
   ],
   AuthController.googleLogin

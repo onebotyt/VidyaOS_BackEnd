@@ -51,6 +51,8 @@ const assessmentProcessRoutes = require('./src/routes/assessmentProcess');
 const mediaRoutes = require('./src/routes/media');
 const ocrRoutes = require('./src/routes/ocr');
 const studentRecordRoutes = require('./src/routes/studentRecords');
+const hodFacultyStudentsRoutes = require('./src/routes/hod-faculty-students');
+const hodFacultyArchiveRoutes = require('./src/routes/hod-faculty-archive');
 const bugReportRoutes = require('./src/routes/bugReports');
 
 const app = express();
@@ -140,6 +142,11 @@ app.get(['/faculty/tests.html', '/faculty/tests', '/faculty/tests/', '/faculty/m
 app.get(['/faculty/hod-teachers.html', '/faculty/hod-teachers', '/faculty/hod-teachers/'], (req, res) => {
   res.redirect(301, '/faculty/students.html');
 });
+app.get(['/faculty/student-records', '/faculty/student-records/', '/faculty/student-records.html', '/faculty/student-records/index.html'], (req, res) => {
+  const q = new URLSearchParams(req.query);
+  if (!q.has('tab')) q.set('tab', 'records');
+  res.redirect(301, `/faculty/students/index.html?${q.toString()}`);
+});
 app.get(['/faculty/hod-settings.html', '/faculty/hod-settings', '/faculty/hod-settings/'], (req, res) => {
   res.redirect(301, '/faculty/dashboard.html');
 });
@@ -227,15 +234,25 @@ app.get(['/js/exceljs.min.js', '/shared/js/exceljs.min.js'], (req, res, next) =>
 
 // Strict Role Isolation: /student/group-detail serves student/group-detail/index.html via standard section route
 
+// Safe path join that prevents directory traversal outside baseDir
+function safeJoin(baseDir, ...segments) {
+  const root = path.resolve(baseDir);
+  const resolved = path.resolve(root, ...segments);
+  if (resolved !== root && !resolved.startsWith(root + path.sep)) {
+    return null;
+  }
+  return resolved;
+}
+
 // Universal rewrite for legacy and clean .html requests to modular folder named html or index.html
 app.get('/:section/:page.html', (req, res, next) => {
   const { section, page } = req.params;
-  const namedPath = path.join(frontendBase, `${section}/${page}/${page}.html`);
-  if (fs.existsSync(namedPath)) {
+  const namedPath = safeJoin(frontendBase, section, page, `${page}.html`);
+  if (namedPath && fs.existsSync(namedPath)) {
     return res.sendFile(namedPath);
   }
-  const modularPath = path.join(frontendBase, `${section}/${page}/index.html`);
-  if (fs.existsSync(modularPath)) {
+  const modularPath = safeJoin(frontendBase, section, page, 'index.html');
+  if (modularPath && fs.existsSync(modularPath)) {
     return res.sendFile(modularPath);
   }
   next();
@@ -245,18 +262,18 @@ app.get('/:section/:page.html', (req, res, next) => {
 app.get('/:section/:page', (req, res, next) => {
   const { section, page } = req.params;
   if (page.includes('.')) return next();
-  const folderPath = path.join(frontendBase, `${section}/${page}`);
-  if (fs.existsSync(folderPath) && fs.statSync(folderPath).isDirectory()) {
+  const folderPath = safeJoin(frontendBase, section, page);
+  if (folderPath && fs.existsSync(folderPath) && fs.statSync(folderPath).isDirectory()) {
     if (!req.path.endsWith('/')) {
       const q = req.url.includes('?') ? '?' + req.url.split('?')[1] : '';
       return res.redirect(301, `${req.path}/${q}`);
     }
-    const namedPath = path.join(folderPath, `${page}.html`);
-    if (fs.existsSync(namedPath)) {
+    const namedPath = safeJoin(folderPath, `${page}.html`);
+    if (namedPath && fs.existsSync(namedPath)) {
       return res.sendFile(namedPath);
     }
-    const modularPath = path.join(folderPath, 'index.html');
-    if (fs.existsSync(modularPath)) {
+    const modularPath = safeJoin(folderPath, 'index.html');
+    if (modularPath && fs.existsSync(modularPath)) {
       return res.sendFile(modularPath);
     }
   }
@@ -267,10 +284,10 @@ app.get('/:section/:page', (req, res, next) => {
 app.get('/:section/:page.css', (req, res, next) => {
   const { section, page } = req.params;
   const candidates = [
-    path.join(frontendBase, `${section}/${page}/${page}.css`),
-    path.join(frontendBase, `${section}/${page}/student-group.css`),
-    path.join(frontendBase, `${section}/${page}/core.css`)
-  ];
+    safeJoin(frontendBase, section, page, `${page}.css`),
+    safeJoin(frontendBase, section, page, 'student-group.css'),
+    safeJoin(frontendBase, section, page, 'core.css')
+  ].filter(Boolean);
   for (const c of candidates) {
     if (fs.existsSync(c)) {
       res.setHeader('Content-Type', 'text/css; charset=utf-8');
@@ -283,9 +300,9 @@ app.get('/:section/:page.css', (req, res, next) => {
 app.get('/:section/:page.js', (req, res, next) => {
   const { section, page } = req.params;
   const candidates = [
-    path.join(frontendBase, `${section}/${page}/${page}.js`),
-    path.join(frontendBase, `${section}/${page}/student-group.js`)
-  ];
+    safeJoin(frontendBase, section, page, `${page}.js`),
+    safeJoin(frontendBase, section, page, 'student-group.js')
+  ].filter(Boolean);
   for (const c of candidates) {
     if (fs.existsSync(c)) {
       res.setHeader('Content-Type', 'application/javascript; charset=utf-8');
@@ -308,11 +325,16 @@ const uploadsDir = process.env.UPLOADS_DIR
 if (!fs.existsSync(uploadsDir)) {
   fs.mkdirSync(uploadsDir, { recursive: true });
 }
+app.use('/uploads', (req, res, next) => {
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('Content-Security-Policy', "default-src 'none'; img-src 'self' data:; media-src 'self'; style-src 'unsafe-inline'; sandbox");
+  next();
+});
 // Robust fallback for ephemeral branding assets (Render container restart safety)
 app.get(['/uploads/branding/:filename', '/uploads/branding/*'], (req, res, next) => {
-  const filename = req.params.filename || path.basename(req.path);
-  const filePath = path.join(uploadsDir, 'branding', filename);
-  if (fs.existsSync(filePath) && fs.statSync(filePath).isFile()) {
+  const filename = path.basename(req.params.filename || req.path);
+  const filePath = safeJoin(uploadsDir, 'branding', filename);
+  if (filePath && fs.existsSync(filePath) && fs.statSync(filePath).isFile()) {
     return res.sendFile(filePath);
   }
   const fallbackLogo = path.join(frontendBase, 'images/collegelogo.jpeg');
@@ -329,8 +351,6 @@ app.get(['/uploads/branding/:filename', '/uploads/branding/*'], (req, res, next)
 });
 
 app.use('/uploads', (req, res, next) => {
-  res.setHeader('X-Content-Type-Options', 'nosniff');
-  res.setHeader('Content-Security-Policy', "default-src 'none'; img-src 'self' data:; media-src 'self'; style-src 'unsafe-inline'; sandbox");
   const ext = path.extname(req.path).toLowerCase();
   const inlineSafe = ['.pdf', '.jpg', '.jpeg', '.png', '.webp', '.gif', '.svg', '.mp4', '.webm'];
   if (!inlineSafe.includes(ext)) {
@@ -438,6 +458,8 @@ app.use('/api/v1/media', mediaRoutes);
 app.use('/api/v1/search', mediaRoutes);
 app.use('/api/v1/ocr', ocrRoutes);
 app.use('/api/v1/student-records', studentRecordRoutes);
+app.use('/api/v1/hod-faculty-students', hodFacultyStudentsRoutes);
+app.use('/api/v1/hod-faculty-archive', hodFacultyArchiveRoutes);
 app.use('/api/v1/bug-reports', bugReportRoutes);
 
 // Ensure all unhandled /api/* requests across all HTTP verbs return JSON, never HTML

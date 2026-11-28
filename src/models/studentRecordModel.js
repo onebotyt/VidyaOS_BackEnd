@@ -47,8 +47,12 @@ class StudentRecordModel {
          st.admission_year,
          COALESCE(st.graduation_year, st.admission_year + ?) as passing_year
        FROM students st
+       JOIN users u ON st.user_id = u.id
        JOIN enrollments e ON e.student_id = st.id
-       WHERE e.department_id = ? AND st.admission_year IS NOT NULL AND st.admission_year > 1990
+       WHERE e.department_id = ? AND st.deleted_at IS NULL
+         AND COALESCE(u.status, 'ACTIVE') != 'ALUMNI'
+         AND COALESCE(e.status, 'ENROLLED') NOT IN ('GRADUATED', 'COMPLETED')
+         AND st.admission_year IS NOT NULL AND st.admission_year > 1990
        ORDER BY st.admission_year DESC`,
       [duration, deptId]
     );
@@ -182,6 +186,8 @@ class StudentRecordModel {
       LEFT JOIN assessment_submissions sub ON a.id = sub.assessment_id AND sub.student_id = st.id
       WHERE e.department_id = ?
         AND st.deleted_at IS NULL
+        AND COALESCE(u.status, 'ACTIVE') != 'ALUMNI'
+        AND COALESCE(e.status, 'ENROLLED') NOT IN ('GRADUATED', 'COMPLETED')
     `;
 
     const params = [deptId];
@@ -383,6 +389,8 @@ class StudentRecordModel {
       JOIN enrollments e ON e.student_id = st.id
       JOIN departments d ON e.department_id = d.id
       WHERE e.department_id = ?
+        AND COALESCE(u.status, 'ACTIVE') != 'ALUMNI'
+        AND COALESCE(e.status, 'ENROLLED') NOT IN ('GRADUATED', 'COMPLETED')
     `;
 
     const params = [deptId];

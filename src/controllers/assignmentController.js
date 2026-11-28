@@ -521,7 +521,8 @@ class AssignmentController {
       if (!asgn || asgn.type !== 'ASSIGNMENT') {
         return res.status(404).json({ success: false, error: { code: 'NOT_FOUND', message: 'Assignment not found' } });
       }
-      if (req.user.role !== 'SYSTEM_ADMIN' && asgn.created_by !== req.user.id) {
+      const isAdmin = Array.isArray(req.user.roles) && (req.user.roles.includes('SYSTEM_ADMIN') || req.user.roles.includes('ADMIN'));
+      if (!isAdmin && asgn.created_by !== req.user.id) {
         return res.status(403).json({ success: false, error: { code: 'FORBIDDEN', message: 'You can only delete your own assignments' } });
       }
       await assignmentModel.deleteAssignment(req.params.id);

@@ -69,10 +69,10 @@ class DeviceService {
         };
       }
     } else {
-      // If unencrypted (e.g. simulator or legacy webhook), check optional header secret if provided
-      const headerSecret = reqHeaders['x-device-secret'];
-      if (headerSecret && device.secret_key && headerSecret !== device.secret_key && headerSecret !== device.secret_hash) {
-        throw { status: 401, code: 'UNAUTHORIZED_DEVICE', message: 'Invalid X-Device-Secret header' };
+      // If unencrypted (e.g. simulator or legacy webhook), require valid X-Device-Secret header
+      const headerSecret = reqHeaders && (reqHeaders['x-device-secret'] || reqHeaders['X-Device-Secret']);
+      if (!headerSecret || (headerSecret !== device.secret_key && headerSecret !== device.secret_hash)) {
+        throw { status: 401, code: 'UNAUTHORIZED_DEVICE', message: 'Valid X-Device-Secret header or AES-256-GCM encryption is required' };
       }
     }
 
@@ -403,26 +403,10 @@ class DeviceService {
     let effectiveSecret = 'default_secret';
     let scans = scansInput;
 
-    if (rawBody && rawBody.encrypted) {
-      const resolved = await this.resolveAuthenticatedDevice(deviceUid, secretKeyOrHeaders, rawBody);
-      device = resolved.device;
-      effectiveSecret = resolved.effectiveSecret;
-      scans = resolved.decryptedPayload.scans || [];
-    } else {
-      const devices = await query(
-        `SELECT id, device_uid, name, department_id, secret_key, secret_hash, is_active
-         FROM devices WHERE device_uid = ? LIMIT 1`,
-        [deviceUid]
-      );
-      if (!devices || devices.length === 0) {
-        throw { status: 404, code: 'NOT_FOUND', message: `Device '${deviceUid}' not registered in institutional directory` };
-      }
-      device = devices[0];
-      if (!device.is_active) {
-        throw { status: 403, code: 'FORBIDDEN', message: `Device '${deviceUid}' is deactivated` };
-      }
-      effectiveSecret = device.secret_key || device.secret_hash || 'default_secret';
-    }
+    const resolved = await this.resolveAuthenticatedDevice(deviceUid, secretKeyOrHeaders, rawBody);
+    device = resolved.device;
+    effectiveSecret = resolved.effectiveSecret;
+    scans = (resolved.decryptedPayload && resolved.decryptedPayload.scans) || [];
 
     await query(`UPDATE devices SET last_heartbeat = CURRENT_TIMESTAMP WHERE id = ?`, [device.id]);
 
@@ -838,21 +822,11 @@ class DeviceService {
   }
 
   async recordWifiScanReport(deviceUid, reqHeadersOrPayload = {}, rawBody = null) {
-    let device = null;
-    let payload = rawBody;
-
-    if (rawBody && rawBody.encrypted) {
-      const resolved = await this.resolveAuthenticatedDevice(deviceUid, reqHeadersOrPayload, rawBody);
-      device = resolved.device;
-      payload = resolved.decryptedPayload;
-    } else {
-      const devices = await query(`SELECT id, device_uid FROM devices WHERE device_uid = ? LIMIT 1`, [deviceUid]);
-      if (!devices || devices.length === 0) {
-        throw { status: 404, code: 'NOT_FOUND', message: `Device '${deviceUid}' not found` };
-      }
-      device = devices[0];
-      payload = rawBody || reqHeadersOrPayload;
-    }
+    const body = rawBody || reqHeadersOrPayload;
+    const headers = rawBody ? reqHeadersOrPayload : {};
+    const resolved = await this.resolveAuthenticatedDevice(deviceUid, headers, body);
+    const device = resolved.device;
+    const payload = resolved.decryptedPayload;
 
     const networks = payload?.networks || payload?.scanned_networks || [];
     if (Array.isArray(networks) && networks.length > 0) {
@@ -935,22 +909,12 @@ class DeviceService {
     };
   }
 
-  async recordDeviceLogs(deviceUid, rawBody = null) {
-    let device = null;
-    let payload = rawBody;
+  async recordDeviceLogs(deviceUid, rawBody = null, reqHeaders = {}) {
+    const resolved = await this.resolveAuthenticatedDevice(deviceUid, reqHeaders, rawBody);
+    const device = resolved.device;
+    const payload = resolved.decryptedPayload;
 
-    if (rawBody && rawBody.encrypted) {
-      const resolved = await this.resolveAuthenticatedDevice(deviceUid, {}, rawBody);
-      device = resolved.device;
-      payload = resolved.decryptedPayload;
-    } else {
-      const devices = await query(`SELECT id, device_uid FROM devices WHERE device_uid = ? LIMIT 1`, [deviceUid]);
-      if (devices && devices.length > 0) {
-        device = devices[0];
-      }
-    }
-
-    const deviceId = device ? device.id : 1;
+    const deviceId = device.id;
     const logs = Array.isArray(payload) ? payload : (payload?.logs || []);
 
     if (Array.isArray(logs) && logs.length > 0) {

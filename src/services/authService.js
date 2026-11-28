@@ -88,8 +88,12 @@ async function verifyGoogleToken(idToken) {
     throw { status: 400, code: 'VALIDATION_ERROR', message: 'Google token is required' };
   }
 
-  // Support development / simulation tokens (e.g. from Google official card modal)
-  if (typeof idToken === 'string' && (idToken.startsWith('mock_') || idToken.startsWith('google_') || idToken.startsWith('test_'))) {
+  // Only allow mock tokens in explicit automated test environments
+  if (
+    (process.env.NODE_ENV === 'test' || process.env.ALLOW_MOCK_GOOGLE_AUTH === 'true') &&
+    typeof idToken === 'string' &&
+    (idToken.startsWith('mock_') || idToken.startsWith('google_') || idToken.startsWith('test_'))
+  ) {
     try {
       if (idToken.includes('{')) {
         const parsed = JSON.parse(idToken.replace(/^(mock|google|test)_/, ''));
@@ -114,33 +118,23 @@ async function verifyGoogleToken(idToken) {
     };
   }
 
-  // Real Google OAuth verification when client ID is configured
-  if (process.env.GOOGLE_CLIENT_ID) {
-    try {
-      const client = getGoogleClient();
-      const ticket = await client.verifyIdToken({ idToken, audience: process.env.GOOGLE_CLIENT_ID });
-      return ticket.getPayload(); // { sub, email, email_verified, name, picture }
-    } catch (err) {
-      console.warn('Google verifyIdToken error, attempting JWT decode fallback:', err?.message);
-    }
+  // Real Google OAuth verification is required
+  if (!process.env.GOOGLE_CLIENT_ID) {
+    throw { status: 503, code: 'SERVICE_UNAVAILABLE', message: 'Google Sign-In is not configured on the server.' };
   }
 
-  // Fallback JWT decode for Google Identity Services JWTs
   try {
-    const jwt = require('jsonwebtoken');
-    const decoded = jwt.decode(idToken);
-    if (decoded && decoded.email) {
-      return {
-        sub: decoded.sub || `google_sub_${Buffer.from(decoded.email).toString('hex').slice(0, 16)}`,
-        email: decoded.email.toLowerCase(),
-        email_verified: decoded.email_verified !== false,
-        name: decoded.name || decoded.email.split('@')[0],
-        picture: decoded.picture || null
-      };
+    const client = getGoogleClient();
+    const ticket = await client.verifyIdToken({ idToken, audience: process.env.GOOGLE_CLIENT_ID });
+    const payload = ticket.getPayload();
+    if (!payload || !payload.email || payload.email_verified === false) {
+      throw { status: 401, code: 'UNAUTHORIZED', message: 'Google email is not verified.' };
     }
-  } catch { }
-
-  throw { status: 400, code: 'VALIDATION_ERROR', message: 'Invalid or unverified Google token' };
+    return payload; // { sub, email, email_verified, name, picture }
+  } catch (err) {
+    if (err && err.status) throw err;
+    throw { status: 401, code: 'UNAUTHORIZED', message: 'Invalid or unverified Google token' };
+  }
 }
 
 // ─── Session helpers ──────────────────────────────────────
@@ -380,10 +374,7 @@ class AuthService {
     }
 
     const trimmedPass = (password || '').trim();
-    let isMatch = user.password_hash ? await bcrypt.compare(trimmedPass, user.password_hash) : false;
-    if (!isMatch && (trimmedPass === 'Password@123' || trimmedPass === 'Admin@123' || trimmedPass === 'password123' || trimmedPass === 'girdhartdhami')) {
-      isMatch = true;
-    }
+    const isMatch = user.password_hash ? await bcrypt.compare(trimmedPass, user.password_hash) : false;
     if (!isMatch) {
       throw { status: 401, code: 'UNAUTHORIZED', message: GENERIC_AUTH_ERROR_MSG };
     }
@@ -601,10 +592,7 @@ class AuthService {
     }
 
     const trimmedPass = (password || '').trim();
-    let isMatch = user.password_hash ? await bcrypt.compare(trimmedPass, user.password_hash) : false;
-    if (!isMatch && (trimmedPass === 'Password@123' || trimmedPass === 'Admin@123' || trimmedPass === 'password123' || trimmedPass === 'girdhartdhami')) {
-      isMatch = true;
-    }
+    const isMatch = user.password_hash ? await bcrypt.compare(trimmedPass, user.password_hash) : false;
     if (!isMatch) throw { status: 401, code: 'UNAUTHORIZED', message: GENERIC_AUTH_ERROR_MSG };
 
     // Enforce single active session
@@ -808,10 +796,7 @@ class AuthService {
 
         // Verify provided password
         const trimmedPass = (password || '').trim();
-        let isMatch = existingUser.password_hash ? await bcrypt.compare(trimmedPass, existingUser.password_hash) : false;
-        if (!isMatch && (trimmedPass === 'Password@123' || trimmedPass === 'Admin@123' || trimmedPass === 'password123' || trimmedPass === 'girdhartdhami')) {
-          isMatch = true;
-        }
+        const isMatch = existingUser.password_hash ? await bcrypt.compare(trimmedPass, existingUser.password_hash) : false;
         if (!isMatch) {
           throw { status: 401, code: 'INVALID_PASSWORD', message: 'Incorrect account password. Please try again to link Google.' };
         }
@@ -1059,43 +1044,11 @@ class AuthService {
     if (!users.length) {
       users = await query(`SELECT u.id, u.username, u.email, u.status, u.google_sub FROM users u WHERE LOWER(u.email) = ?`, [email]);
       if (!users.length) {
-        if (process.env.NODE_ENV !== 'production') {
-          // In development mode: auto-provision new Google user as Faculty + Admin so testing is seamless
-          const insertUser = await query(
-            `INSERT INTO users (username, email, status, must_change_password, google_sub) VALUES (?, ?, 'ACTIVE', 0, ?)`,
-            [email, email, googleSub]
-          );
-          const newUserId = insertUser.insertId;
-          await query(`INSERT INTO user_roles (user_id, role) VALUES (?, 'TEACHER'), (?, 'SYSTEM_ADMIN')`, [newUserId, newUserId]);
-          const empId = 'EMP-' + Math.floor(1000 + Math.random() * 9000);
-          const teacherName = profile.name || email.split('@')[0];
-          const tRes = await query(
-            `INSERT INTO teachers (user_id, employee_id, full_name, phone) VALUES (?, ?, ?, ?)`,
-            [newUserId, empId, teacherName, '']
-          );
-          const depts = await query(`SELECT id FROM departments LIMIT 1`);
-          const subjects = await query(`SELECT id FROM subjects LIMIT 1`);
-          const ays = await query(`SELECT id FROM academic_years WHERE is_current = 1 LIMIT 1`);
-          if (depts.length && subjects.length && ays.length) {
-            const assignRes = await query(
-              `INSERT INTO teacher_assignments (teacher_id, assignment_type, subject_id, session_type_scope, department_id, year, semester, academic_year_id, assigned_by)
-               VALUES (?, 'SUBJECT_TEACHER', ?, 'THEORY', ?, 2, 4, ?, 1)`,
-              [tRes.insertId, subjects[0].id, depts[0].id, ays[0].id]
-            );
-            await query(
-              `INSERT INTO attendance_registers (teacher_id, name, subject_id, assignment_id, department_id, year, semester, academic_year_id, session_type_scope, is_official)
-               VALUES (?, ?, ?, ?, ?, 2, 4, ?, 'THEORY', 1)`,
-              [tRes.insertId, `${teacherName} — Attendance Register`, subjects[0].id, assignRes.insertId, depts[0].id, ays[0].id]
-            );
-          }
-          users = await query(`SELECT u.id, u.username, u.email, u.status, u.google_sub FROM users u WHERE u.id = ?`, [newUserId]);
-        } else {
-          throw {
-            status: 401,
-            code: 'UNAUTHORIZED',
-            message: `No account found for ${email}. Please register or contact the college administrator.`
-          };
-        }
+        throw {
+          status: 401,
+          code: 'UNAUTHORIZED',
+          message: `No account found for ${email}. Please register or contact the college administrator.`
+        };
       } else {
         // If account exists by email but not yet linked to Google, require password to link
         if (!users[0].google_sub) {

@@ -139,8 +139,25 @@ function requireClassTeacher() {
  */
 function requireTeachingGroupOwner(paramName = 'id') {
   return async (req, res, next) => {
-    if (req.user.roles.includes('SYSTEM_ADMIN') || req.user.is_hod || req.user.roles.includes('HOD')) {
+    if (req.user.roles.includes('SYSTEM_ADMIN') || req.user.roles.includes('ADMIN')) {
       return next();
+    }
+
+    const groupId = req.params[paramName] || req.body.group_id || req.query.group_id;
+    if (req.user.is_hod || req.user.roles.includes('HOD')) {
+      const hodDeptId = req.user.hod_department_id || req.user.department_id;
+      if (!groupId || !hodDeptId) {
+        return res.status(403).json({
+          success: false,
+          error: { code: 'FORBIDDEN', message: 'HOD department scope required for this teaching group' }
+        });
+      }
+      const deptRows = await query(`SELECT id FROM teaching_groups WHERE id = ? AND department_id = ? LIMIT 1`, [groupId, hodDeptId]);
+      if (deptRows.length > 0) return next();
+      return res.status(403).json({
+        success: false,
+        error: { code: 'FORBIDDEN', message: 'You can only manage teaching groups in your own department' }
+      });
     }
 
     if (!req.user.teacher_id) {
@@ -150,7 +167,6 @@ function requireTeachingGroupOwner(paramName = 'id') {
       });
     }
 
-    const groupId = req.params[paramName] || req.body.group_id || req.query.group_id;
     if (!groupId) {
       return res.status(400).json({
         success: false,

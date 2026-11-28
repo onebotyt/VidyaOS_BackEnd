@@ -15,6 +15,7 @@ const FacultyModel = require('../models/facultyModel');
 const deviceService = require('../services/deviceService');
 const excelExportService = require('../services/excelExportService');
 const HodFacultySheetsController = require('./hod-faculty-sheets');
+const HodFacultyStudentsModel = require('../models/hod-faculty-studentsModel');
 const { query } = require('../config/db');
 
 class FacultyController {
@@ -645,8 +646,7 @@ class FacultyController {
     try {
       const isDeptWide = Boolean(department_wide || all_cohorts);
       if (isDeptWide) {
-        const branchKey = `cohort_reg_dept_${effDeptId}`;
-        await FacultyModel.setSystemSetting(branchKey, isOpen ? '1' : '0');
+        await HodFacultyStudentsModel.toggleStudentRegistration(effDeptId, isOpen, req.user?.id, { departmentWide: true });
         return res.json({
           success: true,
           message: `Registration has been ${isOpen ? 'opened' : 'closed'} across all cohorts for department ID ${effDeptId}.`,
@@ -661,8 +661,11 @@ class FacultyController {
         });
       }
 
-      const cohortKey = `cohort_reg_${effDeptId}_${effDeptId}_${year}_${semester}_1`;
-      await FacultyModel.setSystemSetting(cohortKey, isOpen ? '1' : '0');
+      await HodFacultyStudentsModel.toggleStudentRegistration(effDeptId, isOpen, req.user?.id, {
+        year,
+        semester,
+        departmentWide: false
+      });
 
       res.json({
         success: true,
@@ -678,7 +681,7 @@ class FacultyController {
    * Checks current self-registration gate status for a department or cohort.
    * @route GET /api/v1/faculty/cohorts/registration-status (routes/faculty.js)
    * @access TEACHER (Department Faculty)
-   * @usesModel FacultyModel.getSystemSetting() (models/facultyModel.js)
+   * @usesModel HodFacultyStudentsModel.getStudentRegistrationStatus()
    */
   static async getCohortRegistrationStatus(req, res) {
     const { department_id, branch_id, year, semester } = req.query;
@@ -688,27 +691,16 @@ class FacultyController {
     }
 
     try {
-      const branchKey = `cohort_reg_dept_${effDeptId}`;
-      const branchSetting = await FacultyModel.getSystemSetting(branchKey);
-      const isBranchOpen = branchSetting === '1';
-
-      let isCohortOpen = false;
-      if (year && semester) {
-        const cohortKey = `cohort_reg_${effDeptId}_${effDeptId}_${year}_${semester}_1`;
-        const cohortSetting = await FacultyModel.getSystemSetting(cohortKey);
-        isCohortOpen = cohortSetting === '1';
-      }
-
-      const effectiveOpen = isBranchOpen || isCohortOpen;
+      const status = await HodFacultyStudentsModel.getStudentRegistrationStatus(effDeptId, { year, semester });
       res.json({
         success: true,
         data: {
           department_id: effDeptId,
           year: year ? Number(year) : null,
           semester: semester ? Number(semester) : null,
-          is_open: effectiveOpen,
-          branch_wide_open: isBranchOpen,
-          cohort_specific_open: isCohortOpen
+          is_open: status.is_open,
+          branch_wide_open: status.branch_wide_open,
+          cohort_specific_open: status.cohort_specific_open
         }
       });
     } catch (err) {

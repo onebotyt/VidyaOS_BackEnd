@@ -282,6 +282,34 @@ class AuthController {
   static async handleGoogleCallback(req, res) {
     const { code, state, error } = req.query;
 
+    const escapeHtml = (str) =>
+      String(str || '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+
+    const sanitizeOrigin = (rawOrigin) => {
+      if (!rawOrigin || typeof rawOrigin !== 'string') return '';
+      try {
+        const u = new URL(rawOrigin);
+        if (u.protocol !== 'http:' && u.protocol !== 'https:') return '';
+        const host = u.hostname.toLowerCase();
+        const envOrigin = process.env.FRONTEND_URL ? new URL(process.env.FRONTEND_URL).origin : '';
+        if (
+          host === 'localhost' ||
+          host === '127.0.0.1' ||
+          u.origin === 'https://vidyaos-pink.vercel.app' ||
+          (envOrigin && u.origin === envOrigin) ||
+          (req.get('host') && u.host === req.get('host'))
+        ) {
+          return u.origin;
+        }
+      } catch { }
+      return '';
+    };
+
     let stateParsed = {};
     if (state) {
       try {
@@ -292,9 +320,11 @@ class AuthController {
     }
 
     const defaultFrontend = process.env.FRONTEND_URL || (req.get('host') && req.get('host').includes('onrender.com') ? 'https://vidyaos-pink.vercel.app' : '');
-    const frontendBase = stateParsed.frontendOrigin || defaultFrontend;
+    const frontendBase = sanitizeOrigin(stateParsed.frontendOrigin) || sanitizeOrigin(defaultFrontend) || '';
+    const postMessageTarget = frontendBase || `${req.protocol}://${req.get('host')}`;
 
     if (error) {
+      const safeErrorHtml = escapeHtml(error);
       return res.send(`
         <!DOCTYPE html>
         <html>
@@ -302,15 +332,15 @@ class AuthController {
         <body style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; display: flex; align-items: center; justify-content: center; height: 100vh; margin: 0; background: #f8f9fa;">
           <div style="background: white; padding: 2rem; border-radius: 8px; box-shadow: 0 4px 12px rgba(0,0,0,0.1); max-width: 400px; text-align: center;">
             <h2 style="color: #ea4335; margin-top: 0;">Sign-In Cancelled</h2>
-            <p style="color: #5f6368; font-size: 0.9rem;">${error}</p>
+            <p style="color: #5f6368; font-size: 0.9rem;">${safeErrorHtml}</p>
             <div style="display: flex; gap: 0.5rem; justify-content: center;">
-              <a href="${frontendBase || ''}/login/faculty.html" style="background: #1a73e8; color: white; text-decoration: none; padding: 0.5rem 1rem; border-radius: 4px;">Return to Login</a>
+              <a href="${escapeHtml(frontendBase)}/login/faculty.html" style="background: #1a73e8; color: white; text-decoration: none; padding: 0.5rem 1rem; border-radius: 4px;">Return to Login</a>
               <button onclick="window.close()" style="background: #e0e0e0; color: #333; border: none; padding: 0.5rem 1rem; border-radius: 4px; cursor: pointer;">Close</button>
             </div>
           </div>
           <script>
             if (window.opener) {
-              window.opener.postMessage({ type: 'GOOGLE_AUTH_ERROR', message: ${JSON.stringify(error)} }, '*');
+              window.opener.postMessage({ type: 'GOOGLE_AUTH_ERROR', message: ${JSON.stringify(String(error))} }, ${JSON.stringify(postMessageTarget)});
               setTimeout(() => window.close(), 1500);
             }
           </script>
@@ -348,13 +378,14 @@ class AuthController {
           <style>@keyframes spin { to { transform: rotate(360deg); } }</style>
           <script>
             const payload = ${JSON.stringify(result)};
+            const pmTarget = ${JSON.stringify(postMessageTarget)};
             if (window.opener) {
               if (payload.action === 'REQUIRE_PASSWORD_LINK') {
-                window.opener.postMessage({ type: 'GOOGLE_REQUIRE_PASSWORD_LINK', payload }, '*');
+                window.opener.postMessage({ type: 'GOOGLE_REQUIRE_PASSWORD_LINK', payload }, pmTarget);
                 setTimeout(() => { try { window.close(); } catch (_) {} }, 400);
                 return;
               }
-              window.opener.postMessage({ type: 'GOOGLE_AUTH_SUCCESS', payload }, '*');
+              window.opener.postMessage({ type: 'GOOGLE_AUTH_SUCCESS', payload }, pmTarget);
               setTimeout(() => {
                 try { window.close(); } catch (_) {}
               }, 600);
@@ -401,6 +432,8 @@ class AuthController {
       `);
     } catch (err) {
       const errorMsg = err.message || 'Google authentication failed';
+      const safeErrorMsg = escapeHtml(errorMsg);
+      const safeFront = escapeHtml(frontendBase);
       return res.send(`
         <!DOCTYPE html>
         <html>
@@ -413,16 +446,16 @@ class AuthController {
           <div style="background: white; padding: 2.5rem; border-radius: 12px; box-shadow: 0 4px 20px rgba(0,0,0,0.08); max-width: 440px; text-align: center;">
             <div style="font-size: 3rem; margin-bottom: 0.5rem;">⚠️</div>
             <h2 style="color: #d93025; margin: 0.25rem 0 0.5rem 0;">Sign-In Failed</h2>
-            <p style="color: #5f6368; font-size: 0.95rem; line-height: 1.4; margin: 0 0 1.5rem 0;">${errorMsg}</p>
+            <p style="color: #5f6368; font-size: 0.95rem; line-height: 1.4; margin: 0 0 1.5rem 0;">${safeErrorMsg}</p>
             <div style="display: flex; gap: 0.75rem; justify-content: center; flex-wrap: wrap;">
-              <a href="${frontendBase || ''}/login/register.html?role=student" style="background: #1a73e8; color: white; border: none; padding: 0.65rem 1.2rem; border-radius: 6px; cursor: pointer; text-decoration: none; font-size: 0.9rem; font-weight: 500;">← Student Register</a>
-              <a href="${frontendBase || ''}/login/index.html?role=student" style="background: #34a853; color: white; border: none; padding: 0.65rem 1.2rem; border-radius: 6px; cursor: pointer; text-decoration: none; font-size: 0.9rem; font-weight: 500;">Student Login</a>
-              <a href="${frontendBase || ''}/login/index.html?role=faculty" style="background: #5f6368; color: white; border: none; padding: 0.65rem 1.2rem; border-radius: 6px; cursor: pointer; text-decoration: none; font-size: 0.9rem; font-weight: 500;">Faculty Login</a>
+              <a href="${safeFront}/login/register.html?role=student" style="background: #1a73e8; color: white; border: none; padding: 0.65rem 1.2rem; border-radius: 6px; cursor: pointer; text-decoration: none; font-size: 0.9rem; font-weight: 500;">← Student Register</a>
+              <a href="${safeFront}/login/index.html?role=student" style="background: #34a853; color: white; border: none; padding: 0.65rem 1.2rem; border-radius: 6px; cursor: pointer; text-decoration: none; font-size: 0.9rem; font-weight: 500;">Student Login</a>
+              <a href="${safeFront}/login/index.html?role=faculty" style="background: #5f6368; color: white; border: none; padding: 0.65rem 1.2rem; border-radius: 6px; cursor: pointer; text-decoration: none; font-size: 0.9rem; font-weight: 500;">Faculty Login</a>
             </div>
           </div>
           <script>
             if (window.opener) {
-              window.opener.postMessage({ type: 'GOOGLE_AUTH_ERROR', message: ${JSON.stringify(errorMsg)} }, '*');
+              window.opener.postMessage({ type: 'GOOGLE_AUTH_ERROR', message: ${JSON.stringify(errorMsg)} }, ${JSON.stringify(postMessageTarget)});
               setTimeout(() => window.close(), 3000);
             }
           </script>

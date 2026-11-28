@@ -715,9 +715,9 @@ class DeviceController {
       }
 
       if (slots.length === 0 && tmpls.length > 0 && tmpls[0].slot_id) {
-        const deptDevices = await query(
-          `SELECT id, department_id, name FROM devices WHERE is_active = 1 ${tmpls[0].department_id ? 'AND department_id = ' + tmpls[0].department_id : ''}`
-        );
+        const deptDevices = tmpls[0].department_id
+          ? await query(`SELECT id, department_id, name FROM devices WHERE is_active = 1 AND department_id = ?`, [tmpls[0].department_id])
+          : await query(`SELECT id, department_id, name FROM devices WHERE is_active = 1`);
         for (const d of deptDevices) {
           await query(
             `INSERT INTO esp32_command_queue (device_id, department_id, command_type, student_id, payload_json, status, created_by)

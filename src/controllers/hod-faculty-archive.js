@@ -9,7 +9,7 @@
  * ══════════════════════════════════════════════════════════════
  */
 
-const HodModel = require('../models/hodModel');
+const HodFacultyArchiveModel = require('../models/hod-faculty-archiveModel');
 
 function resolveHodDeptId(req) {
   let deptId = req.hod_department_id || req.user?.department_id || req.user?.hod_department_id || req.query?.department_id;
@@ -28,7 +28,7 @@ class HodFacultyArchiveController {
   static async getArchiveBatches(req, res) {
     try {
       const deptId = resolveHodDeptId(req);
-      const batches = await HodModel.getArchiveBatches(deptId);
+      const batches = await HodFacultyArchiveModel.getArchiveBatches(deptId);
       res.json({ success: true, data: batches });
     } catch (err) {
       res.status(500).json({ success: false, error: { code: 'INTERNAL_SERVER_ERROR', message: err.message } });
@@ -43,7 +43,7 @@ class HodFacultyArchiveController {
   static async getArchive(req, res) {
     try {
       const deptId = resolveHodDeptId(req);
-      const result = await HodModel.getArchive(deptId, req.query);
+      const result = await HodFacultyArchiveModel.getArchive(deptId, req.query);
       res.json({
         success: true,
         data: result.students,

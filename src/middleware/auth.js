@@ -147,21 +147,13 @@ async function auth(req, res, next) {
     );
     user.roles = roles.map(r => r.role);
 
-    // Resolve teacher profile ID if user is TEACHER, SYSTEM_ADMIN, HOD, or has a linked teacher profile
+    // Resolve teacher profile ID if user has a linked teacher profile
     const teachers = await query(`SELECT id, employee_id, full_name, department_id FROM teachers WHERE user_id = ?`, [user.id]);
     if (teachers.length > 0) {
       user.teacher_id = teachers[0].id;
       user.employee_id = teachers[0].employee_id;
       if (!user.full_name) user.full_name = teachers[0].full_name;
       if (!user.department_id) user.department_id = teachers[0].department_id;
-    } else if (user.roles.includes('SYSTEM_ADMIN') || user.roles.includes('ADMIN') || user.roles.includes('TEACHER') || user.roles.includes('HOD') || user.roles.includes('FACULTY')) {
-      const firstTeacher = await query(`SELECT id, employee_id, full_name, department_id FROM teachers ORDER BY id ASC LIMIT 1`);
-      if (firstTeacher.length > 0) {
-        user.teacher_id = firstTeacher[0].id;
-        user.employee_id = firstTeacher[0].employee_id;
-        if (!user.full_name) user.full_name = firstTeacher[0].full_name;
-        if (!user.department_id) user.department_id = firstTeacher[0].department_id;
-      }
     }
 
     // Resolve HOD status
