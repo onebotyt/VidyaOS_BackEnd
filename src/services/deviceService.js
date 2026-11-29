@@ -35,21 +35,26 @@ class DeviceService {
       throw { status: 400, code: 'VALIDATION_ERROR', message: 'device_uid is required' };
     }
 
-    const rows = await query(
-      `SELECT id, device_uid, name, department_id, year, semester,
-              assigned_years, assigned_semesters,
-              secret_key, secret_hash, is_active
-       FROM devices
-       WHERE device_uid = ?
-       LIMIT 1`,
-      [deviceUid]
-    );
+    let rows;
+    try {
+      rows = await query(
+        `SELECT * FROM devices WHERE device_uid = ? OR device_uuid = ? LIMIT 1`,
+        [deviceUid, deviceUid]
+      );
+    } catch (_) {
+      rows = await query(
+        `SELECT * FROM devices WHERE device_uid = ? LIMIT 1`,
+        [deviceUid]
+      );
+    }
 
     if (!rows || rows.length === 0) {
       throw { status: 404, code: 'NOT_FOUND', message: `ESP32 terminal '${deviceUid}' is not registered` };
     }
 
     const device = rows[0];
+    device.device_uid = device.device_uid || device.device_uuid;
+    device.name = device.name || device.device_name;
     if (!device.is_active) {
       throw { status: 403, code: 'FORBIDDEN', message: `ESP32 terminal '${deviceUid}' is currently deactivated` };
     }

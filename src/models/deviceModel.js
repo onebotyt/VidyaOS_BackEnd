@@ -62,8 +62,13 @@ class DeviceModel {
   }
 
   async getByUid(deviceUid) {
-    const rows = await query('SELECT * FROM devices WHERE device_uid = ?', [deviceUid]);
-    return rows[0] || null;
+    try {
+      const rows = await query('SELECT * FROM devices WHERE device_uid = ? OR device_uuid = ? LIMIT 1', [deviceUid, deviceUid]);
+      return rows[0] || null;
+    } catch (_) {
+      const rows = await query('SELECT * FROM devices WHERE device_uid = ? LIMIT 1', [deviceUid]);
+      return rows[0] || null;
+    }
   }
 
   async createDevice({
@@ -83,45 +88,29 @@ class DeviceModel {
     const apiKeyHash = crypto.createHash('sha256').update(rawSecret).digest('hex');
 
     let hasApiKeyHash = false;
+    let hasDeviceUidCol = false;
     try {
       const colCheck = await query(`SHOW COLUMNS FROM devices LIKE 'api_key_hash'`);
       hasApiKeyHash = Array.isArray(colCheck) && colCheck.length > 0;
+      const uidCheck = await query(`SHOW COLUMNS FROM devices LIKE 'device_uid'`);
+      hasDeviceUidCol = Array.isArray(uidCheck) && uidCheck.length > 0;
     } catch (_) {}
 
-    const res = hasApiKeyHash
-      ? await query(
-          `INSERT INTO devices
-            (device_uuid, device_name, department_id, year, semester, assigned_years, assigned_semesters, secret_key, secret_hash, api_key_hash, firmware_version, is_active)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'v3.0-AES256-GCM', 1)`,
-          [
-            deviceUid,
-            name,
-            departmentId,
-            year || 1,
-            semester || 1,
-            assignedYearsStr,
-            assignedSemestersStr,
-            rawSecret,
-            rawSecret,
-            apiKeyHash
-          ]
-        )
-      : await query(
-          `INSERT INTO devices
-            (device_uuid, device_name, department_id, year, semester, assigned_years, assigned_semesters, secret_key, secret_hash, firmware_version, is_active)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'v3.0-AES256-GCM', 1)`,
-          [
-            deviceUid,
-            name,
-            departmentId,
-            year || 1,
-            semester || 1,
-            assignedYearsStr,
-            assignedSemestersStr,
-            rawSecret,
-            rawSecret
-          ]
-        );
+    const cols = ['device_uuid', 'device_name', 'department_id', 'year', 'semester', 'assigned_years', 'assigned_semesters', 'secret_key', 'secret_hash', 'firmware_version', 'is_active'];
+    const vals = [deviceUid, name, departmentId, year || 1, semester || 1, assignedYearsStr, assignedSemestersStr, rawSecret, rawSecret];
+    if (hasDeviceUidCol) {
+      cols.push('device_uid', 'name');
+      vals.push(deviceUid, name);
+    }
+    if (hasApiKeyHash) {
+      cols.push('api_key_hash');
+      vals.push(apiKeyHash);
+    }
+    const placeholders = vals.map(() => '?').join(', ') + ", 'v3.0-AES256-GCM', 1";
+    const res = await query(
+      `INSERT INTO devices (${cols.join(', ')}) VALUES (${placeholders})`,
+      vals
+    );
     const insertId = res.insertId || res[0]?.insertId || res.lastID;
     return { id: insertId, secret_key: rawSecret };
   }

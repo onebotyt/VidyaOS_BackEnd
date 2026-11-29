@@ -161,7 +161,9 @@ async function ensureIotAndCorrectionTables() {
     // Ensure slot_id on student_biometric_templates and slot_number on fingerprint_slots exist in legacy production DBs
     const alterStatements = [
       `ALTER TABLE student_biometric_templates ADD COLUMN slot_id INT NULL`,
-      `ALTER TABLE fingerprint_slots ADD COLUMN slot_number INT NULL`
+      `ALTER TABLE fingerprint_slots ADD COLUMN slot_number INT NULL`,
+      `UPDATE devices SET device_uid = device_uuid WHERE (device_uid IS NULL OR device_uid = '') AND device_uuid IS NOT NULL`,
+      `UPDATE devices SET name = device_name WHERE (name IS NULL OR name = '') AND device_name IS NOT NULL`
     ];
     for (const sql of alterStatements) {
       try { await query(sql); } catch (_) { /* column already exists */ }
