@@ -522,7 +522,7 @@ class DeviceService {
         try {
           await query(
             `INSERT INTO iot_attendance_events
-              (student_id, device_id, department_id, scan_time, scan_date, verification_status, event_type, raw_payload)
+              (student_id, device_id, department_id, scan_time, scan_date, verification_status, event_type, payload_json)
              VALUES (?, ?, ?, ?, ?, 'VERIFIED', ?, ?)`,
             [
               student.id,

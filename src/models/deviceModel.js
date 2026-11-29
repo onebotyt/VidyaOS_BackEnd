@@ -181,11 +181,12 @@ class DeviceModel {
     return await query(
       `SELECT ie.id, ie.student_id, ie.device_id, ie.department_id,
               ie.scan_time, ie.scan_date, ie.verification_status, ie.event_type,
-              COALESCE(ie.payload_json, ie.raw_payload) as payload_json,
+              ie.payload_json,
               s.full_name as student_name, s.official_enrollment_no, s.registration_no,
               COALESCE(s.class_roll_no, e.class_roll_no) as class_roll_no,
               e.year, e.semester,
-              d.device_uid, d.name as device_name,
+              COALESCE(d.device_uid, d.device_uuid) as device_uid,
+              COALESCE(d.name, d.device_name) as device_name,
               dept.code as department_code, dept.name as department_name
        FROM iot_attendance_events ie
        JOIN students s ON ie.student_id = s.id

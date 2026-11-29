@@ -158,10 +158,38 @@ async function ensureIotAndCorrectionTables() {
       ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
     `);
 
+    await query(`
+      CREATE TABLE IF NOT EXISTS device_wifi_scans (
+        id INT AUTO_INCREMENT PRIMARY KEY,
+        device_id INT NOT NULL,
+        ssid VARCHAR(100) NOT NULL,
+        rssi INT DEFAULT -70,
+        auth_mode VARCHAR(50) DEFAULT 'WPA2_PSK',
+        channel INT DEFAULT 1,
+        scanned_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        INDEX idx_dws_dev (device_id),
+        INDEX idx_dws_time (scanned_at)
+      ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+    `);
+
+    await query(`
+      CREATE TABLE IF NOT EXISTS device_logs (
+        id INT AUTO_INCREMENT PRIMARY KEY,
+        device_id INT NOT NULL,
+        device_uid VARCHAR(100) NULL,
+        log_level VARCHAR(20) DEFAULT 'INFO',
+        tag VARCHAR(50) DEFAULT 'SYSTEM',
+        message TEXT NOT NULL,
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        INDEX idx_dl_dev (device_id)
+      ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+    `);
+
     // Ensure slot_id on student_biometric_templates and slot_number on fingerprint_slots exist in legacy production DBs
     const alterStatements = [
       `ALTER TABLE student_biometric_templates ADD COLUMN slot_id INT NULL`,
       `ALTER TABLE fingerprint_slots ADD COLUMN slot_number INT NULL`,
+      `ALTER TABLE iot_attendance_events ADD COLUMN raw_payload LONGTEXT NULL`,
       `UPDATE devices SET device_uid = device_uuid WHERE (device_uid IS NULL OR device_uid = '') AND device_uuid IS NOT NULL`,
       `UPDATE devices SET name = device_name WHERE (name IS NULL OR name = '') AND device_name IS NOT NULL`
     ];
