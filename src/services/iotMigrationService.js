@@ -159,6 +159,20 @@ async function ensureIotAndCorrectionTables() {
     `);
 
     await query(`
+      CREATE TABLE IF NOT EXISTS esp32_presence (
+        id INT AUTO_INCREMENT PRIMARY KEY,
+        event_id VARCHAR(120) UNIQUE NOT NULL,
+        device_id INT NOT NULL,
+        student_id INT NOT NULL,
+        scan_time DATETIME NOT NULL,
+        payload_json LONGTEXT NULL,
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        INDEX idx_ep_dev (device_id),
+        INDEX idx_ep_stu (student_id)
+      ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+    `);
+
+    await query(`
       CREATE TABLE IF NOT EXISTS device_wifi_scans (
         id INT AUTO_INCREMENT PRIMARY KEY,
         device_id INT NOT NULL,

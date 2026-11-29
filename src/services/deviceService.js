@@ -512,13 +512,25 @@ class DeviceService {
         hour12: true
       });
 
+      let scanInserted = false;
       try {
         await query(
           `INSERT INTO esp32_presence (event_id, device_id, student_id, scan_time, payload_json)
            VALUES (?, ?, ?, ?, ?)`,
           [event_id, device.id, student.id, scanTimeStr, JSON.stringify({ ...scan, student_id: student.id })]
         );
+        scanInserted = true;
+      } catch (presErr) {
+        if (presErr.code === 'ER_DUP_ENTRY' || /Duplicate entry/i.test(presErr.message)) {
+          duplicates++;
+          scanInserted = false;
+        } else {
+          logger.warn('Non-fatal error inserting esp32_presence record', { error: presErr.message, event_id });
+          scanInserted = true; // Continue recording iot_attendance_events & register_attendance
+        }
+      }
 
+      if (scanInserted) {
         try {
           await query(
             `INSERT INTO iot_attendance_events
@@ -545,7 +557,7 @@ class DeviceService {
              FROM attendance_session_students ass
              JOIN attendance_sessions s ON s.id = ass.session_id
              WHERE ass.student_id = ?
-               AND (s.session_date = ? OR s.status = 'ACTIVE')`,
+               AND (s.session_date = ? OR s.state IN ('OPEN', 'ACTIVE', 'DRAFT'))`,
             [student.id, scanDateStr]
           );
           for (const sess of (activeSessions || [])) {
@@ -560,19 +572,15 @@ class DeviceService {
               [
                 sess.session_id,
                 student.id,
-                is_offline_sync ? 'ESP32 W25Q32 Offline Flash Synced' : 'ESP32 AS608 Biometric Verified'
+                is_offline_sync ? 'ESP32 Offline Flash Synced' : 'ESP32 AS608 Biometric Verified'
               ]
             );
           }
-        } catch (_) { }
+        } catch (regErr) {
+          logger.warn('Non-fatal error auto-marking register_attendance from ESP32 scan', { error: regErr.message });
+        }
 
         inserted++;
-      } catch (err) {
-        if (err.code === 'ER_DUP_ENTRY' || /Duplicate entry/i.test(err.message)) {
-          duplicates++;
-        } else {
-          logger.error('Error inserting esp32_presence record', { error: err.message, event_id });
-        }
       }
 
       confirmations.push({
