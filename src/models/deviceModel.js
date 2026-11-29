@@ -178,7 +178,7 @@ class DeviceModel {
     }
 
     const lim = Math.min(500, Math.max(1, parseInt(limit, 10) || 100));
-    return await query(
+    const rows = await query(
       `SELECT ie.id, ie.student_id, ie.device_id, ie.department_id,
               ie.scan_time, ie.scan_date, ie.verification_status, ie.event_type,
               ie.payload_json,
@@ -198,6 +198,20 @@ class DeviceModel {
        LIMIT ${lim}`,
       params
     );
+    return (rows || []).map(r => {
+      let p = {};
+      try {
+        p = typeof r.payload_json === 'string' ? JSON.parse(r.payload_json) : (r.payload_json || {});
+      } catch (_) {}
+      const slot = Number(p.slot_id || p.finger_id || 0);
+      return {
+        ...r,
+        full_name: r.student_name || 'Student',
+        scanned_at: r.scan_time,
+        slot_id: slot,
+        finger_id: slot
+      };
+    });
   }
 }
 

@@ -1458,7 +1458,7 @@ class DeviceController {
     const device_uid = req.body.device_uid || req.headers['x-device-uid'];
     try {
       const result = await deviceService.recordWifiScanReport(device_uid, req.headers, req.body);
-      return res.json({ success: true, data: result, message: `Recorded ${result.recorded} scanned Wi-Fi network(s).` });
+      return res.json({ success: true, data: result, message: `Recorded ${result.networks_recorded || result.count || 0} scanned Wi-Fi network(s).` });
     } catch (err) {
       return res.status(err.status || 500).json({ success: false, error: { code: err.code || 'INTERNAL_SERVER_ERROR', message: err.message } });
     }

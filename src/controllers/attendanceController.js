@@ -392,7 +392,7 @@ class AttendanceController {
   static async getEsp32DayScans(req, res) {
     try {
       const registerId = req.params.id;
-      const date = req.query.date || new Date().toISOString().slice(0, 10);
+      const date = req.query.date || new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
 
       const reg = await AttendanceModel.getRegisterById(registerId);
       if (!reg) {

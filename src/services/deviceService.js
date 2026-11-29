@@ -503,9 +503,10 @@ class DeviceService {
         ? (typeof scanned_at === 'number' ? new Date(scanned_at * 1000) : new Date(scanned_at))
         : new Date();
       const validDate = isNaN(scanDateObj.getTime()) ? new Date() : scanDateObj;
-      const scanTimeStr = validDate.toISOString().replace('T', ' ').slice(0, 19);
+      const scanTimeStr = validDate.toLocaleString('sv-SE', { timeZone: 'Asia/Kolkata' });
       const scanDateStr = scanTimeStr.slice(0, 10);
       const formattedTime12h = validDate.toLocaleTimeString('en-US', {
+        timeZone: 'Asia/Kolkata',
         hour: '2-digit',
         minute: '2-digit',
         second: '2-digit',
