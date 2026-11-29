@@ -21,12 +21,8 @@ class DeviceModel {
     }
 
     const devices = await query(
-      `SELECT d.id, d.device_uid, d.name, d.is_active, d.last_heartbeat_at,
-              d.department_id, d.department_id as branch_id, d.year, d.semester,
-              d.assigned_years, d.assigned_semesters,
-              d.firmware_version, d.battery_voltage, d.battery_pct, d.is_charging,
-              d.offline_queue_count, d.w25q32_used_kb, d.as608_enrolled_count,
-              d.wifi_rssi, d.ip_address,
+      `SELECT d.*,
+              d.department_id as branch_id,
               dept.name as department_name, dept.code as department_code, dept.code as branch_code,
               (SELECT COUNT(DISTINCT sbt.student_id)
                FROM student_biometric_templates sbt
@@ -35,7 +31,7 @@ class DeviceModel {
        FROM devices d
        LEFT JOIN departments dept ON d.department_id = dept.id
        ${whereSql}
-       ORDER BY d.name ASC`,
+       ORDER BY d.id ASC`,
       params
     );
 
@@ -50,6 +46,8 @@ class DeviceModel {
       }
       return {
         ...d,
+        name: d.name || d.device_name || 'ESP32 Biometric Terminal',
+        device_uid: d.device_uid || d.device_uuid || '',
         is_online: isOnline,
         minutes_since_heartbeat: minutesSinceHeartbeat,
         encryption_mode: 'AES-256-GCM',
@@ -150,6 +148,14 @@ class DeviceModel {
       [isActive ? 1 : 0, id]
     );
     return (res.affectedRows ?? res.changes) > 0;
+  }
+
+  async deleteDevice(deviceId) {
+    try { await query('DELETE FROM device_wifi_networks WHERE device_id = ?', [deviceId]); } catch (_) {}
+    try { await query('DELETE FROM fingerprint_slots WHERE device_id = ?', [deviceId]); } catch (_) {}
+    try { await query('DELETE FROM esp32_command_queue WHERE device_id = ?', [deviceId]); } catch (_) {}
+    const res = await query('DELETE FROM devices WHERE id = ?', [deviceId]);
+    return (res.affectedRows ?? res.changes ?? 0) > 0;
   }
 
   async getRawIotEvents({ deptId, deviceId, studentId, date, fromDate, toDate, limit = 100 }) {

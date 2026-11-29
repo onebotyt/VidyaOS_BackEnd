@@ -166,6 +166,8 @@ router.post(
 router.post('/:id/slots', auth, requireRole(...facultyRoles), (req, res) => deviceController.assignSlot(req, res));
 router.delete('/:id/slots/:slot_id', auth, requireRole(...facultyRoles), (req, res) => deviceController.removeSlot(req, res));
 router.put('/:id/status', auth, requireRole(...facultyRoles), (req, res) => deviceController.updateDeviceStatus(req, res));
+router.delete('/hod/:device_id', auth, requireRole(...facultyRoles), (req, res) => deviceController.deleteDevice(req, res));
+router.delete('/:id', auth, requireRole(...facultyRoles), (req, res) => deviceController.deleteDevice(req, res));
 router.get('/events/raw', auth, requireRole(...facultyRoles), (req, res) => deviceController.getRawEvents(req, res));
 
 module.exports = router;

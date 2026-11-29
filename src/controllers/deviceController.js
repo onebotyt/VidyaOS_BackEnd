@@ -1221,6 +1221,21 @@ class DeviceController {
     }
   }
 
+  async deleteDevice(req, res) {
+    try {
+      const deviceId = parseInt(req.params.id || req.params.device_id, 10);
+      const device = await deviceModel.getById(deviceId);
+      if (!device) {
+        return res.status(404).json({ success: false, error: { code: 'NOT_FOUND', message: 'ESP32 terminal not found' } });
+      }
+      await deviceModel.deleteDevice(deviceId);
+      return res.json({ success: true, message: `Terminal "${device.name || device.device_name || device.device_uid}" deleted.` });
+    } catch (err) {
+      logger.error('[DeviceController] deleteDevice error:', { error: err.message });
+      return res.status(500).json({ success: false, error: { code: 'INTERNAL_SERVER_ERROR', message: err.message } });
+    }
+  }
+
   async getRawEvents(req, res) {
     try {
       const { department_id, device_id, student_id, date, from_date, to_date, limit = 100 } = req.query;

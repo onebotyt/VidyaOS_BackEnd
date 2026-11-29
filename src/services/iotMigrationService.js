@@ -141,6 +141,32 @@ async function ensureIotAndCorrectionTables() {
       ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
     `);
 
+    await query(`
+      CREATE TABLE IF NOT EXISTS device_wifi_networks (
+        id INT AUTO_INCREMENT PRIMARY KEY,
+        device_id INT NOT NULL,
+        ssid VARCHAR(100) NOT NULL,
+        password VARCHAR(255) DEFAULT '',
+        is_default TINYINT(1) DEFAULT 0,
+        is_active TINYINT(1) DEFAULT 1,
+        priority INT DEFAULT 0,
+        last_connected_at TIMESTAMP NULL,
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+        UNIQUE KEY uniq_dev_ssid (device_id, ssid),
+        INDEX idx_dwn_dev (device_id)
+      ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+    `);
+
+    // Ensure slot_id on student_biometric_templates and slot_number on fingerprint_slots exist in legacy production DBs
+    const alterStatements = [
+      `ALTER TABLE student_biometric_templates ADD COLUMN slot_id INT NULL`,
+      `ALTER TABLE fingerprint_slots ADD COLUMN slot_number INT NULL`
+    ];
+    for (const sql of alterStatements) {
+      try { await query(sql); } catch (_) { /* column already exists */ }
+    }
+
     logger.info('✓ MySQL 8.x Encrypted ESP32 Biometric Templates, Command Queue & IoT Telemetry schema verified.');
   } catch (err) {
     logger.error('Error in ensureIotAndCorrectionTables:', { error: err.message });
