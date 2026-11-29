@@ -3,6 +3,7 @@
  * portable student fingerprint templates, remote command queue, and IoT events.
  */
 
+const crypto = require('crypto');
 const { query } = require('../config/db');
 const { generateDeviceSecretKey } = require('../utils/esp32Crypto');
 
