@@ -64,7 +64,7 @@ class AssignmentController {
             type: notificationService.NOTIFICATION_TYPES.ASSIGNMENT_POSTED,
             title: `New Assignment: ${title}`,
             message: `A new assignment "${title}" has been posted. Due: ${due_date || 'No due date'}.`,
-            linkUrl: `/student/groups.html?id=${group_id}&tab=classwork`
+            linkUrl: `/student/group-detail/index.html?id=${group_id}&tab=classwork`
           });
         }
       }
@@ -481,7 +481,7 @@ class AssignmentController {
             type: notificationService.NOTIFICATION_TYPES.ASSIGNMENT_GRADED,
             title: `Assignment Graded: ${sInfo.title}`,
             message: `Your submission for "${sInfo.title}" has been graded: ${marks_obtained !== undefined ? marks_obtained : 'N/A'}/${sInfo.max_marks || 100}.`,
-            linkUrl: sInfo.group_id ? `/student/groups.html?id=${sInfo.group_id}&tab=classwork` : `/student/assignments.html`
+            linkUrl: sInfo.group_id ? `/student/group-detail/index.html?id=${sInfo.group_id}&tab=classwork` : `/student/assignments.html`
           });
         }
 

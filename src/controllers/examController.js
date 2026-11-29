@@ -74,7 +74,7 @@ class ExamController {
             type: notificationService.NOTIFICATION_TYPES.ADMIN_NOTICE,
             title: `Upcoming Test: ${name}`,
             message: `A new test "${name}" has been scheduled for ${exam_date || 'TBD'}. Max Marks: ${max_marks || 100}.`,
-            linkUrl: `/student/groups.html?id=${group_id}&tab=tests`
+            linkUrl: `/student/group-detail/index.html?id=${group_id}&tab=tests`
           });
         }
       }
@@ -189,7 +189,7 @@ class ExamController {
                 type: notificationService.NOTIFICATION_TYPES.TEST_MARKS_PUBLISHED,
                 title: `Test Score Published: ${exTitle}`,
                 message: `Your score for "${exTitle}" is ${s.marks_obtained}/${exMaxMarks}.`,
-                linkUrl: exGroupId ? `/student/groups.html?id=${exGroupId}&tab=tests` : `/student/tests.html`
+                linkUrl: exGroupId ? `/student/group-detail/index.html?id=${exGroupId}&tab=tests` : `/student/scores.html`
               });
             }
           }

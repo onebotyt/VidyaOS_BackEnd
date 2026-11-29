@@ -238,7 +238,7 @@ class TeachingGroupController {
           type: notificationService.NOTIFICATION_TYPES.GROUP_INVITE,
           title: `Joined ${group.name}`,
           message: `You have successfully enrolled into teaching group "${group.name}".`,
-          linkUrl: `/student/groups.html?id=${group.id}`
+          linkUrl: `/student/group-detail/index.html?id=${group.id}`
         });
       } catch (_) { }
 
@@ -871,7 +871,7 @@ class TeachingGroupController {
               type: notificationService.NOTIFICATION_TYPES?.ANNOUNCEMENT || 'GENERAL',
               title: `📢 Notice: ${finalTitle}`,
               message: finalContent.length > 120 ? finalContent.slice(0, 117) + '...' : finalContent,
-              linkUrl: `/student/groups.html`
+              linkUrl: `/student/dashboard/index.html`
             });
             notifiedCount++;
           } catch (_) { }
