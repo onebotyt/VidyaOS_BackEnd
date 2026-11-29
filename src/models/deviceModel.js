@@ -81,23 +81,48 @@ class DeviceModel {
     const rawSecret = secretKey && String(secretKey).trim().length >= 8
       ? String(secretKey).trim()
       : generateDeviceSecretKey();
+    const apiKeyHash = crypto.createHash('sha256').update(rawSecret).digest('hex');
 
-    const res = await query(
-      `INSERT INTO devices
-        (device_uuid, device_name, department_id, year, semester, assigned_years, assigned_semesters, secret_key, secret_hash, firmware_version, is_active)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'v3.0-AES256-GCM', 1)`,
-      [
-        deviceUid,
-        name,
-        departmentId,
-        year || 1,
-        semester || 1,
-        assignedYearsStr,
-        assignedSemestersStr,
-        rawSecret,
-        rawSecret
-      ]
-    );
+    let hasApiKeyHash = false;
+    try {
+      const colCheck = await query(`SHOW COLUMNS FROM devices LIKE 'api_key_hash'`);
+      hasApiKeyHash = Array.isArray(colCheck) && colCheck.length > 0;
+    } catch (_) {}
+
+    const res = hasApiKeyHash
+      ? await query(
+          `INSERT INTO devices
+            (device_uuid, device_name, department_id, year, semester, assigned_years, assigned_semesters, secret_key, secret_hash, api_key_hash, firmware_version, is_active)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'v3.0-AES256-GCM', 1)`,
+          [
+            deviceUid,
+            name,
+            departmentId,
+            year || 1,
+            semester || 1,
+            assignedYearsStr,
+            assignedSemestersStr,
+            rawSecret,
+            rawSecret,
+            apiKeyHash
+          ]
+        )
+      : await query(
+          `INSERT INTO devices
+            (device_uuid, device_name, department_id, year, semester, assigned_years, assigned_semesters, secret_key, secret_hash, firmware_version, is_active)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'v3.0-AES256-GCM', 1)`,
+          [
+            deviceUid,
+            name,
+            departmentId,
+            year || 1,
+            semester || 1,
+            assignedYearsStr,
+            assignedSemestersStr,
+            rawSecret,
+            rawSecret
+          ]
+        );
     const insertId = res.insertId || res[0]?.insertId || res.lastID;
     return { id: insertId, secret_key: rawSecret };
   }
