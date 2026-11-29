@@ -10,6 +10,7 @@
  */
 
 const bcrypt = require('bcrypt');
+const jwt = require('jsonwebtoken');
 const { query, withTransaction } = require('../config/db');
 const auditService = require('./auditService');
 const {
@@ -116,6 +117,24 @@ async function verifyGoogleToken(idToken) {
       name: email.split('@')[0],
       picture: null
     };
+  }
+
+  // Accept short-lived server-signed GOOGLE_LINK token from OAuth callback (for REQUIRE_PASSWORD_LINK)
+  if (typeof idToken === 'string' && idToken.split('.').length === 3 && process.env.JWT_SECRET) {
+    try {
+      const decoded = jwt.verify(idToken, process.env.JWT_SECRET);
+      if (decoded && decoded.purpose === 'GOOGLE_LINK' && decoded.email && decoded.sub) {
+        return {
+          sub: decoded.sub,
+          email: String(decoded.email).toLowerCase(),
+          email_verified: true,
+          name: decoded.name || String(decoded.email).split('@')[0],
+          picture: decoded.picture || null
+        };
+      }
+    } catch (_) {
+      // Fall through to Google OAuth2 ID token verification
+    }
   }
 
   // Real Google OAuth verification is required
@@ -1011,12 +1030,19 @@ class AuthService {
 
       // If google_sub not yet linked, require account password to link
       if (!sUser.google_sub) {
+        const linkJwt = process.env.JWT_SECRET
+          ? jwt.sign(
+              { purpose: 'GOOGLE_LINK', sub: googleSub, email, name: profile.name || email.split('@')[0], picture: profile.picture || null },
+              process.env.JWT_SECRET,
+              { expiresIn: '10m' }
+            )
+          : (tokenData.id_token || '');
         return {
           action: 'REQUIRE_PASSWORD_LINK',
           google_email: email,
           google_name: profile.name || email.split('@')[0],
           google_sub: googleSub,
-          id_token: `google_${email}`,
+          id_token: linkJwt,
           message: `An account for ${email} exists. Please enter your password to link your Google account for 1-click login.`,
           frontendOrigin: state.frontendOrigin || null
         };
@@ -1061,12 +1087,19 @@ class AuthService {
       } else {
         // If account exists by email but not yet linked to Google, require password to link
         if (!users[0].google_sub) {
+          const linkJwt = process.env.JWT_SECRET
+            ? jwt.sign(
+                { purpose: 'GOOGLE_LINK', sub: googleSub, email, name: profile.name || email.split('@')[0], picture: profile.picture || null },
+                process.env.JWT_SECRET,
+                { expiresIn: '10m' }
+              )
+            : (tokenData.id_token || '');
           return {
             action: 'REQUIRE_PASSWORD_LINK',
             google_email: email,
             google_name: profile.name || email.split('@')[0],
             google_sub: googleSub,
-            id_token: `google_${email}`,
+            id_token: linkJwt,
             message: `An account for ${email} exists. Please enter your password to link your Google account for 1-click login.`,
             frontendOrigin: state.frontendOrigin || null
           };
