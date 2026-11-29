@@ -112,6 +112,11 @@ router.get('/google/url', AuthController.getGoogleUrl);
 // @handler AuthController.handleGoogleCallback() -> authService.handleGoogleCallback()
 router.get('/google/callback', AuthController.handleGoogleCallback);
 
+// @route   GET /api/v1/auth/google/desktop-poll
+// @desc    Poll for completion of system-browser Google OAuth on desktop app
+// @access  Public
+router.get('/google/desktop-poll', AuthController.pollDesktopGoogleAuth);
+
 // @route   POST /api/v1/auth/google/save-credentials
 // @desc    Save Google Cloud OAuth client credentials to backend .env
 // @access  System Administration

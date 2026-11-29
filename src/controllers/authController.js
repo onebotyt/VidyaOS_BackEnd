@@ -17,6 +17,17 @@ const AuthModel = require('../models/authModel');
 const authService = require('../services/authService');
 const { normalizePhone } = require('../utils/formatters');
 
+// One-time short-lived store for Tauri desktop system-browser Google OAuth handoff
+const desktopAuthStore = new Map();
+function setDesktopAuthResult(sessionId, entry) {
+  if (!sessionId || typeof sessionId !== 'string' || sessionId.length < 16) return;
+  const now = Date.now();
+  for (const [k, v] of desktopAuthStore.entries()) {
+    if (v.expiresAt <= now) desktopAuthStore.delete(k);
+  }
+  desktopAuthStore.set(sessionId, { ...entry, expiresAt: now + 5 * 60 * 1000 });
+}
+
 function getClientInfo(req) {
   return {
     ip: req.ip,
@@ -246,6 +257,7 @@ class AuthController {
   static getGoogleUrl(req, res) {
     const mode = req.query.mode || 'LOGIN';
     const userId = req.query.user_id || null;
+    const desktopSession = req.query.desktop_session || null;
     let frontendOrigin = req.query.origin || null;
     if (!frontendOrigin && req.get('origin')) {
       frontendOrigin = req.get('origin');
@@ -257,7 +269,7 @@ class AuthController {
       frontendOrigin = process.env.FRONTEND_URL || (req.get('host') && req.get('host').includes('onrender.com') ? 'https://vidyaos-pink.vercel.app' : '');
     }
 
-    const authUrl = authService.getGoogleAuthUrl(mode, userId, frontendOrigin);
+    const authUrl = authService.getGoogleAuthUrl(mode, userId, frontendOrigin, desktopSession);
     if (!authUrl) {
       return res.status(200).json({
         success: false,
@@ -270,6 +282,30 @@ class AuthController {
       success: true,
       configured: true,
       data: { url: authUrl }
+    });
+  }
+
+  /**
+   * Polls for completion of system-browser Google OAuth initiated by the Tauri desktop app.
+   * @route GET /api/v1/auth/google/desktop-poll (routes/auth.js)
+   * @access Public
+   */
+  static pollDesktopGoogleAuth(req, res) {
+    const session = req.query.session;
+    if (!session || typeof session !== 'string' || session.length < 16) {
+      return res.status(400).json({ success: false, message: 'Invalid desktop session token.' });
+    }
+    const entry = desktopAuthStore.get(session);
+    if (!entry || entry.expiresAt <= Date.now()) {
+      if (entry) desktopAuthStore.delete(session);
+      return res.status(200).json({ success: true, status: 'pending' });
+    }
+    desktopAuthStore.delete(session);
+    return res.status(200).json({
+      success: true,
+      status: entry.status,
+      data: entry.payload || null,
+      message: entry.message || null
     });
   }
 
@@ -325,6 +361,23 @@ class AuthController {
 
     if (error) {
       const safeErrorHtml = escapeHtml(error);
+      if (stateParsed.desktopSession) {
+        setDesktopAuthResult(stateParsed.desktopSession, { status: 'error', message: String(error) });
+        return res.send(`
+          <!DOCTYPE html>
+          <html>
+          <head><meta charset="utf-8"><title>Google Sign-In Cancelled</title></head>
+          <body style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; display: flex; align-items: center; justify-content: center; height: 100vh; margin: 0; background: #f8f9fa;">
+            <div style="background: white; padding: 2rem; border-radius: 12px; box-shadow: 0 4px 16px rgba(0,0,0,0.08); max-width: 400px; text-align: center;">
+              <h2 style="color: #ea4335; margin-top: 0;">Sign-In Cancelled</h2>
+              <p style="color: #5f6368; font-size: 0.9rem;">${safeErrorHtml}. You can close this tab and return to VidyaOS Desktop.</p>
+              <button onclick="window.close()" style="background: #1a73e8; color: white; border: none; padding: 0.55rem 1.2rem; border-radius: 6px; cursor: pointer; font-weight: 600;">Close Tab</button>
+            </div>
+            <script>setTimeout(() => { try { window.close(); } catch (_) {} }, 1500);</script>
+          </body>
+          </html>
+        `);
+      }
       return res.send(`
         <!DOCTYPE html>
         <html>
@@ -357,6 +410,29 @@ class AuthController {
       const clientInfo = { ip: req.ip, userAgent: req.get('User-Agent') };
       const result = await authService.handleGoogleCallback(code, state, clientInfo);
       result.frontendOrigin = frontendBase;
+
+      if (stateParsed.desktopSession) {
+        setDesktopAuthResult(stateParsed.desktopSession, { status: 'completed', payload: result });
+        return res.send(`
+          <!DOCTYPE html>
+          <html>
+          <head>
+            <meta charset="utf-8">
+            <meta name="viewport" content="width=device-width, initial-scale=1">
+            <title>Google Sign-In Complete</title>
+          </head>
+          <body style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; display: flex; align-items: center; justify-content: center; height: 100vh; margin: 0; background: #f8f9fa;">
+            <div style="background: white; padding: 2.5rem; border-radius: 12px; box-shadow: 0 4px 20px rgba(0,0,0,0.08); max-width: 420px; text-align: center;">
+              <div style="font-size: 3rem; margin-bottom: 0.5rem;">🎉</div>
+              <h2 style="color: #1e8e3e; margin: 0.25rem 0 0.5rem 0;">Google Sign-In Verified!</h2>
+              <p style="color: #5f6368; font-size: 0.95rem; margin: 0 0 1.25rem 0;">You are signed in. You can close this browser tab and return to <strong>VidyaOS Desktop</strong>.</p>
+              <button onclick="window.close()" style="background: #1a73e8; color: white; border: none; padding: 0.6rem 1.4rem; border-radius: 8px; cursor: pointer; font-weight: 600; font-size: 0.9rem;">Close Tab</button>
+            </div>
+            <script>setTimeout(() => { try { window.close(); } catch (_) {} }, 1500);</script>
+          </body>
+          </html>
+        `);
+      }
 
       setAuthCookies(res, result);
 
