@@ -888,9 +888,29 @@ class DeviceService {
     };
   }
 
-  async triggerWifiFallback(deviceId, userId = null) {
+  async triggerWifiFallback(deviceId, userId = null, options = {}) {
     const devices = await query(`SELECT id, department_id FROM devices WHERE id = ? LIMIT 1`, [deviceId]);
     if (!devices.length) throw { status: 404, code: 'NOT_FOUND', message: 'Device not found' };
+    const customSsid = typeof options?.ssid === 'string' ? options.ssid.trim() : '';
+    const customPass = typeof options?.password === 'string' ? options.password : '';
+    const fallbackTimeoutSec = Math.max(5, Math.min(120, parseInt(options?.fallback_timeout_sec, 10) || 10));
+
+    if (customSsid) {
+      const qRes = await query(
+        `INSERT INTO esp32_command_queue (device_id, department_id, command_type, payload_json, status, created_by)
+         VALUES (?, ?, 'FALLBACK_WIFI', ?, 'PENDING', ?)`,
+        [deviceId, devices[0].department_id, JSON.stringify({ ssid: customSsid, password: customPass, fallback_timeout_sec: fallbackTimeoutSec }), userId]
+      );
+      return {
+        success: true,
+        command_id: qRes.insertId,
+        command_type: 'FALLBACK_WIFI',
+        fallback_ssid: customSsid,
+        fallback_timeout_sec: fallbackTimeoutSec,
+        message: `Fallback Wi-Fi '${customSsid}' (${fallbackTimeoutSec}s timeout) queued to ESP32.`
+      };
+    }
+
     const defNet = await query(`SELECT ssid FROM device_wifi_networks WHERE device_id = ? AND is_default = 1 LIMIT 1`, [deviceId]);
     const fallbackSsid = defNet[0]?.ssid || 'DEFAULT_CAMPUS_WIFI';
     const qRes = await query(

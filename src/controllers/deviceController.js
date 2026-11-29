@@ -1437,7 +1437,7 @@ class DeviceController {
   async triggerWifiFallback(req, res) {
     try {
       const deviceId = parseInt(req.params.device_id, 10);
-      const result = await deviceService.triggerWifiFallback(deviceId, req.user?.id);
+      const result = await deviceService.triggerWifiFallback(deviceId, req.user?.id, req.body || {});
       return res.json({ success: true, data: result, message: result.message });
     } catch (err) {
       return res.status(err.status || 500).json({ success: false, error: { code: err.code || 'INTERNAL_SERVER_ERROR', message: err.message } });
