@@ -307,6 +307,18 @@ class FacultyController {
           });
         }
 
+        // Use the largest total classes/entries held in the register for consistent percentage calculation
+        const maxMarkedAcrossStudents = gridData.reduce((mx, g) => Math.max(mx, (g.total_attended || 0) + (g.total_absent || 0)), 0);
+        const registerTotalConducted = Math.max(allFinalizedSessions.length, maxMarkedAcrossStudents);
+        if (registerTotalConducted > 0) {
+          gridData.forEach(g => {
+            g.total_sessions = registerTotalConducted;
+            g.percentage = parseFloat(Math.min(100, (g.total_attended / registerTotalConducted) * 100).toFixed(1));
+            g.is_defaulter = g.percentage < threshold;
+            g.below_threshold = g.percentage < threshold;
+          });
+        }
+
         for (const d of monthDays) {
           let pres = 0, abs = 0, hasData = false;
           const daySessions = monthFinalizedSessions.filter(s => s.session_date === d.date);
@@ -343,6 +355,7 @@ class FacultyController {
               state: s.state
             })),
             students: gridData,
+            total_conducted: Math.max(allFinalizedSessions.length, gridData.reduce((mx, g) => Math.max(mx, (g.total_attended || 0) + (g.total_absent || 0)), 0)),
             month: targetMonth,
             available_months: availableMonths,
             month_days: monthDays,
