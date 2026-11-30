@@ -265,10 +265,25 @@ class AttendanceService {
       }
     } else if (method === 'QR') {
       if (!qr_token) throw { status: 400, code: 'VALIDATION_ERROR', message: 'QR token is required' };
+      let cleanQrToken = String(qr_token).trim();
+      if (cleanQrToken.startsWith('{')) {
+        try {
+          const parsed = JSON.parse(cleanQrToken);
+          if (parsed && (parsed.token || parsed.qr_token || parsed.hash)) {
+            cleanQrToken = String(parsed.token || parsed.qr_token || parsed.hash).trim();
+          }
+        } catch (_) {}
+      } else if (cleanQrToken.includes('token=')) {
+        try {
+          const u = new URL(cleanQrToken, 'https://vidyaos.local');
+          cleanQrToken = (u.searchParams.get('qr_token') || u.searchParams.get('token') || cleanQrToken).trim();
+        } catch (_) {}
+      }
+
       const validQr = await query(
         `SELECT id FROM attendance_sessions 
          WHERE id = ? AND (verification_qr_hash = ? OR qr_token = ?) AND (verification_expires_at > NOW() OR token_expires_at > NOW())`,
-        [sessionId, qr_token, qr_token]
+        [sessionId, cleanQrToken, cleanQrToken]
       );
       if (!validQr || validQr.length === 0) {
         throw { status: 400, code: 'VALIDATION_ERROR', message: 'Invalid or expired QR token' };
