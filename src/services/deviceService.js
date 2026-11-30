@@ -189,6 +189,42 @@ class DeviceService {
       }
     }
 
+    // Auto-sync ESP32's stored Primary & Fallback Wi-Fi credentials into device_wifi_networks
+    try {
+      const primarySsid = String(decryptedPayload.primary_wifi_ssid || decryptedPayload.connected_ssid || '').trim();
+      const fallbackSsid = String(decryptedPayload.fallback_wifi_ssid || '').trim();
+      const connectedSsid = String(decryptedPayload.connected_ssid || '').trim();
+      const fbTimeout = Math.max(5, Math.min(120, parseInt(decryptedPayload.fallback_timeout_sec, 10) || 10));
+
+      if (primarySsid && primarySsid !== 'YOUR_CAMPUS_OR_LAB_WIFI') {
+        const rssiVal = connectedSsid === primarySsid ? wifi_rssi : null;
+        await query(
+          `INSERT INTO device_wifi_networks (device_id, ssid, password, is_default, is_fallback, fallback_timeout_sec, is_active, priority, last_rssi, last_connected_at)
+           VALUES (?, ?, '', 1, 0, ?, 1, 100, ?, IF(? = 1, CURRENT_TIMESTAMP, NULL))
+           ON DUPLICATE KEY UPDATE
+             last_rssi = COALESCE(VALUES(last_rssi), last_rssi),
+             last_connected_at = IF(? = 1, CURRENT_TIMESTAMP, last_connected_at),
+             is_active = 1`,
+          [device.id, primarySsid, fbTimeout, rssiVal, connectedSsid === primarySsid ? 1 : 0, connectedSsid === primarySsid ? 1 : 0]
+        );
+      }
+
+      if (fallbackSsid && fallbackSsid !== primarySsid && fallbackSsid !== 'YOUR_CAMPUS_OR_LAB_WIFI') {
+        const rssiVal = connectedSsid === fallbackSsid ? wifi_rssi : null;
+        await query(
+          `INSERT INTO device_wifi_networks (device_id, ssid, password, is_default, is_fallback, fallback_timeout_sec, is_active, priority, last_rssi, last_connected_at)
+           VALUES (?, ?, '', 0, 1, ?, 1, 50, ?, IF(? = 1, CURRENT_TIMESTAMP, NULL))
+           ON DUPLICATE KEY UPDATE
+             is_fallback = 1,
+             fallback_timeout_sec = VALUES(fallback_timeout_sec),
+             last_rssi = COALESCE(VALUES(last_rssi), last_rssi),
+             last_connected_at = IF(? = 1, CURRENT_TIMESTAMP, last_connected_at),
+             is_active = 1`,
+          [device.id, fallbackSsid, fbTimeout, rssiVal, connectedSsid === fallbackSsid ? 1 : 0, connectedSsid === fallbackSsid ? 1 : 0]
+        );
+      }
+    } catch (_) { }
+
     const responseObj = {
       status: 'OK',
       device_uid: device.device_uid,
@@ -710,36 +746,69 @@ class DeviceService {
 
   async getDeviceWifiNetworks(deviceId) {
     return await query(
-      `SELECT id, device_id, ssid, is_default, is_active, priority, last_connected_at, created_at, updated_at
+      `SELECT id, device_id, ssid, is_default, is_fallback, fallback_timeout_sec, last_rssi, is_active, priority, last_connected_at, created_at, updated_at
        FROM device_wifi_networks
        WHERE device_id = ?
-       ORDER BY is_default DESC, priority DESC, id ASC`,
+       ORDER BY is_default DESC, is_fallback DESC, priority DESC, id ASC`,
       [deviceId]
     );
   }
 
-  async addDeviceWifiNetwork(deviceId, { ssid, password = '', is_default = 0, switch_now = false }, userId = null) {
+  async addDeviceWifiNetwork(deviceId, { edit_id = null, ssid, password = '', is_default = 0, is_fallback = 0, fallback_timeout_sec = 10, switch_now = false }, userId = null) {
     if (!ssid || !ssid.trim()) {
       throw { status: 400, code: 'VALIDATION_ERROR', message: 'Wi-Fi SSID is required' };
     }
     const trimmedSsid = ssid.trim();
     const cleanPassword = password ? String(password) : '';
     const isDef = is_default ? 1 : 0;
+    const isFb = (!isDef && is_fallback) ? 1 : 0;
+    const fbTimeout = Math.max(5, Math.min(120, parseInt(fallback_timeout_sec, 10) || 10));
 
     if (isDef) {
       await query(`UPDATE device_wifi_networks SET is_default = 0 WHERE device_id = ?`, [deviceId]);
     }
+    if (isFb) {
+      await query(`UPDATE device_wifi_networks SET is_fallback = 0 WHERE device_id = ?`, [deviceId]);
+    }
 
-    await query(
-      `INSERT INTO device_wifi_networks (device_id, ssid, password, is_default, is_active)
-       VALUES (?, ?, ?, ?, 1)
-       ON DUPLICATE KEY UPDATE
-         password = VALUES(password),
-         is_default = VALUES(is_default),
-         is_active = 1,
-         updated_at = CURRENT_TIMESTAMP`,
-      [deviceId, trimmedSsid, cleanPassword, isDef]
-    );
+    if (edit_id) {
+      const existing = await query(`SELECT id, password FROM device_wifi_networks WHERE id = ? AND device_id = ? LIMIT 1`, [edit_id, deviceId]);
+      if (existing && existing.length > 0) {
+        const finalPass = cleanPassword || existing[0].password || '';
+        await query(
+          `UPDATE device_wifi_networks
+           SET ssid = ?, password = ?, is_default = ?, is_fallback = ?, fallback_timeout_sec = ?, updated_at = CURRENT_TIMESTAMP
+           WHERE id = ? AND device_id = ?`,
+          [trimmedSsid, finalPass, isDef, isFb, fbTimeout, edit_id, deviceId]
+        );
+      } else {
+        await query(
+          `INSERT INTO device_wifi_networks (device_id, ssid, password, is_default, is_fallback, fallback_timeout_sec, is_active)
+           VALUES (?, ?, ?, ?, ?, ?, 1)
+           ON DUPLICATE KEY UPDATE
+             password = IF(VALUES(password) != '', VALUES(password), password),
+             is_default = VALUES(is_default),
+             is_fallback = VALUES(is_fallback),
+             fallback_timeout_sec = VALUES(fallback_timeout_sec),
+             is_active = 1,
+             updated_at = CURRENT_TIMESTAMP`,
+          [deviceId, trimmedSsid, cleanPassword, isDef, isFb, fbTimeout]
+        );
+      }
+    } else {
+      await query(
+        `INSERT INTO device_wifi_networks (device_id, ssid, password, is_default, is_fallback, fallback_timeout_sec, is_active)
+         VALUES (?, ?, ?, ?, ?, ?, 1)
+         ON DUPLICATE KEY UPDATE
+           password = IF(VALUES(password) != '', VALUES(password), password),
+           is_default = VALUES(is_default),
+           is_fallback = VALUES(is_fallback),
+           fallback_timeout_sec = VALUES(fallback_timeout_sec),
+           is_active = 1,
+           updated_at = CURRENT_TIMESTAMP`,
+        [deviceId, trimmedSsid, cleanPassword, isDef, isFb, fbTimeout]
+      );
+    }
 
     const devices = await query(`SELECT id, device_uid, department_id FROM devices WHERE id = ? LIMIT 1`, [deviceId]);
     if (devices && devices.length > 0) {
@@ -750,7 +819,7 @@ class DeviceService {
         [
           dev.id,
           dev.department_id,
-          JSON.stringify({ ssid: trimmedSsid, password: cleanPassword, is_default: Boolean(isDef), switch_now: Boolean(switch_now) }),
+          JSON.stringify({ ssid: trimmedSsid, password: cleanPassword, is_default: Boolean(isDef), is_fallback: Boolean(isFb), fallback_timeout_sec: fbTimeout, switch_now: Boolean(switch_now) }),
           userId
         ]
       );
@@ -758,7 +827,7 @@ class DeviceService {
         await query(
           `INSERT INTO esp32_command_queue (device_id, department_id, command_type, payload_json, status, created_by)
            VALUES (?, ?, 'SWITCH_WIFI', ?, 'PENDING', ?)`,
-          [dev.id, dev.department_id, JSON.stringify({ ssid: trimmedSsid }), userId]
+          [dev.id, dev.department_id, JSON.stringify({ ssid: trimmedSsid, password: cleanPassword, is_default: Boolean(isDef) }), userId]
         );
       }
     }

@@ -148,6 +148,9 @@ async function ensureIotAndCorrectionTables() {
         ssid VARCHAR(100) NOT NULL,
         password VARCHAR(255) DEFAULT '',
         is_default TINYINT(1) DEFAULT 0,
+        is_fallback TINYINT(1) DEFAULT 0,
+        fallback_timeout_sec INT DEFAULT 10,
+        last_rssi INT NULL,
         is_active TINYINT(1) DEFAULT 1,
         priority INT DEFAULT 0,
         last_connected_at TIMESTAMP NULL,
@@ -157,6 +160,9 @@ async function ensureIotAndCorrectionTables() {
         INDEX idx_dwn_dev (device_id)
       ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
     `);
+    try { await query(`ALTER TABLE device_wifi_networks ADD COLUMN is_fallback TINYINT(1) DEFAULT 0`); } catch (_) {}
+    try { await query(`ALTER TABLE device_wifi_networks ADD COLUMN fallback_timeout_sec INT DEFAULT 10`); } catch (_) {}
+    try { await query(`ALTER TABLE device_wifi_networks ADD COLUMN last_rssi INT NULL`); } catch (_) {}
 
     await query(`
       CREATE TABLE IF NOT EXISTS esp32_presence (
