@@ -400,13 +400,13 @@ class TeachingGroupModel {
       }
 
       let autoEnrolledCount = 0;
-      if (enrollmentMode === 'COHORT' && targetDeptId) {
+      if (enrollmentMode === 'COHORT' && targetDeptId && semester) {
         const cohortStudents = await conn.query(
           `SELECT DISTINCT s.id, s.user_id
            FROM students s
            JOIN enrollments e ON e.student_id = s.id AND e.status = 'ENROLLED'
-           WHERE e.department_id = ? AND (e.semester = ? OR e.year = ?)`,
-          [targetDeptId, semester, year]
+           WHERE e.department_id = ? AND e.semester = ?`,
+          [targetDeptId, semester]
         );
         for (const st of cohortStudents) {
           await conn.query(
@@ -540,13 +540,13 @@ class TeachingGroupModel {
     );
     if (rows && rows.length > 0) return rows;
 
-    // Self-healing fallback: If group has no members in teaching_group_members,
-    // load authentic students for this group's department & semester
+    // Self-healing fallback: If COHORT group has no members in teaching_group_members,
+    // load authentic students strictly matching this group's department & selected semester
     try {
-      const gRows = await query(`SELECT department_id, semester FROM teaching_groups WHERE id = ?`, [groupId]);
+      const gRows = await query(`SELECT department_id, semester, enrollment_mode FROM teaching_groups WHERE id = ?`, [groupId]);
       const g = gRows && gRows[0];
       let cohort = [];
-      if (g && g.department_id && g.semester) {
+      if (g && g.enrollment_mode !== 'INVITE' && g.department_id && g.semester) {
         cohort = await query(
           `SELECT NULL as membership_id, 'ENROLLED' as membership_status, CURRENT_TIMESTAMP as joined_at,
                   s.id as student_id, s.full_name, s.full_name as student_name,
@@ -561,21 +561,6 @@ class TeachingGroupModel {
            WHERE e.department_id = ? AND e.semester = ?
            ORDER BY COALESCE(s.class_roll_no, e.class_roll_no, 9999) ASC, s.full_name ASC`,
           [g.department_id, g.semester]
-        );
-      }
-      if (!cohort || cohort.length === 0) {
-        cohort = await query(
-          `SELECT NULL as membership_id, 'ENROLLED' as membership_status, CURRENT_TIMESTAMP as joined_at,
-                  s.id as student_id, s.full_name, s.full_name as student_name,
-                  s.official_enrollment_no, s.official_enrollment_no as enrollment_no,
-                  COALESCE(s.ubter_roll_no, s.official_enrollment_no) as ubter_roll_no,
-                  s.registration_no,
-                  COALESCE(s.class_roll_no, e.class_roll_no, 0) as class_roll_no,
-                  d.id as department_id, d.name as department_name, d.code as department_code
-           FROM students s
-           LEFT JOIN enrollments e ON e.student_id = s.id AND e.status = 'ENROLLED'
-           LEFT JOIN departments d ON e.department_id = d.id
-           ORDER BY COALESCE(s.class_roll_no, e.class_roll_no, 9999) ASC, s.full_name ASC LIMIT 40`
         );
       }
       if (cohort && cohort.length > 0) {
@@ -996,8 +981,10 @@ class TeachingGroupModel {
       sql += ` AND e.department_id = ?`;
       params.push(targetDeptId);
     }
-    sql += ` AND (e.semester = ? OR e.year = ?)`;
-    params.push(group.semester, Math.ceil(group.semester / 2));
+    if (group.semester) {
+      sql += ` AND e.semester = ?`;
+      params.push(group.semester);
+    }
 
     if (search) {
       sql += ` AND (s.full_name LIKE ? OR s.official_enrollment_no LIKE ? OR s.ubter_roll_no LIKE ? OR s.registration_no LIKE ?)`;
