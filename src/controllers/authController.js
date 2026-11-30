@@ -458,20 +458,37 @@ class AuthController {
           </div>
           <style>@keyframes spin { to { transform: rotate(360deg); } }</style>
           <script>
-            const payload = ${JSON.stringify(result)};
-            const pmTarget = ${JSON.stringify(postMessageTarget)};
-            if (window.opener) {
-              if (payload.action === 'REQUIRE_PASSWORD_LINK') {
-                window.opener.postMessage({ type: 'GOOGLE_REQUIRE_PASSWORD_LINK', payload }, pmTarget);
-                setTimeout(() => { try { window.close(); } catch (_) {} }, 400);
+            (function () {
+              const payload = ${JSON.stringify(result)};
+              const pmTarget = ${JSON.stringify(postMessageTarget)};
+              const origin = payload.frontendOrigin || (window.location.origin.includes('onrender.com') ? 'https://vidyaos-pink.vercel.app' : window.location.origin);
+              if (window.opener) {
+                try {
+                  if (payload.action === 'REQUIRE_PASSWORD_LINK') {
+                    window.opener.postMessage({ type: 'GOOGLE_REQUIRE_PASSWORD_LINK', payload }, pmTarget);
+                    setTimeout(() => { try { window.close(); } catch (_) {} }, 400);
+                    return;
+                  }
+                  window.opener.postMessage({ type: 'GOOGLE_AUTH_SUCCESS', payload }, pmTarget);
+                } catch (_) {}
+                setTimeout(() => {
+                  try { window.close(); } catch (_) {}
+                }, 450);
+                // Fallback if browser blocks window.close()
+                setTimeout(() => {
+                  if (!window.closed) {
+                    const roles = Array.isArray(payload.roles) ? payload.roles : [];
+                    let fallbackPath = '/faculty/profile/index.html?google_linked=1';
+                    if (roles.includes('SYSTEM_ADMIN') || roles.includes('ADMIN')) {
+                      fallbackPath = '/admin/profile/index.html?google_linked=1';
+                    } else if (roles.includes('STUDENT')) {
+                      fallbackPath = '/student/profile/index.html?google_linked=1';
+                    }
+                    window.location.href = origin + fallbackPath;
+                  }
+                }, 1400);
                 return;
               }
-              window.opener.postMessage({ type: 'GOOGLE_AUTH_SUCCESS', payload }, pmTarget);
-              setTimeout(() => {
-                try { window.close(); } catch (_) {}
-              }, 600);
-            } else {
-              const origin = payload.frontendOrigin || (window.location.origin.includes('onrender.com') ? 'https://vidyaos-pink.vercel.app' : window.location.origin);
               if (payload.action === 'REQUIRE_PASSWORD_LINK') {
                 window.location.href = origin + '/login/index.html?require_password_link=1&email=' + encodeURIComponent(payload.google_email) + '&google_sub=' + encodeURIComponent(payload.google_sub || '') + '&google_name=' + encodeURIComponent(payload.google_name || '') + '&google_token=' + encodeURIComponent(payload.id_token || '');
               } else if (payload.action === 'STUDENT_REGISTER') {
@@ -492,7 +509,7 @@ class AuthController {
                 }
                 window.location.href = origin + profilePath;
               }
-            }
+            })();
           </script>
         </body>
         </html>
