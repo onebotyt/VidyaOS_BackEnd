@@ -150,8 +150,8 @@ class HodModel {
        JOIN users u ON t.user_id = u.id
        LEFT JOIN teacher_assignments ta ON ta.teacher_id = t.id AND ta.is_active = 1
        WHERE t.department_id = ? AND t.deleted_at IS NULL
-         AND t.employee_id != 'ADMIN-01'
-         AND u.email != 'admin@gmail.com'
+         AND COALESCE(t.employee_id, '') != 'ADMIN-01'
+         AND COALESCE(u.email, '') != 'admin@gmail.com'
          AND (NOT EXISTS (SELECT 1 FROM user_roles ur WHERE ur.user_id = u.id AND ur.role = 'SYSTEM_ADMIN'))
          ${excludeSql}
        GROUP BY t.id, t.user_id, t.full_name, t.employee_id, t.phone, u.email, u.username, u.status, u.must_change_password, u.google_sub, t.created_at
@@ -415,8 +415,8 @@ class HodModel {
        FROM teachers t
        JOIN users u ON t.user_id = u.id
        WHERE t.department_id = ? AND t.deleted_at IS NOT NULL
-         AND t.employee_id != 'ADMIN-01'
-         AND u.email != 'admin@gmail.com'
+         AND COALESCE(t.employee_id, '') != 'ADMIN-01'
+         AND COALESCE(u.email, '') != 'admin@gmail.com'
          AND (NOT EXISTS (SELECT 1 FROM user_roles ur WHERE ur.user_id = u.id AND ur.role = 'SYSTEM_ADMIN'))
          ${excludeSql}
        ORDER BY t.deleted_at DESC`,
@@ -485,8 +485,8 @@ class HodModel {
        JOIN users u ON t.user_id = u.id
        LEFT JOIN departments d ON t.department_id = d.id
        WHERE t.department_id = ? AND t.deleted_at IS NULL
-         AND t.employee_id != 'ADMIN-01'
-         AND u.email != 'admin@gmail.com'
+         AND COALESCE(t.employee_id, '') != 'ADMIN-01'
+         AND COALESCE(u.email, '') != 'admin@gmail.com'
          AND (NOT EXISTS (SELECT 1 FROM user_roles ur WHERE ur.user_id = u.id AND ur.role = 'SYSTEM_ADMIN'))
          ${excludeSql}
        ORDER BY CASE WHEN t.employee_id LIKE '%HOD%' OR t.designation LIKE '%Head%' THEN 0 ELSE 1 END, t.full_name ASC`,

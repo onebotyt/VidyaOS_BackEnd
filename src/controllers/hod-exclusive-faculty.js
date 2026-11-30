@@ -44,7 +44,7 @@ class HodExclusiveFacultyController {
   static async getTeachers(req, res) {
     try {
       const isPrivileged = req.user?.roles?.includes('SYSTEM_ADMIN') || req.user?.roles?.includes('ADMIN');
-      const deptId = isPrivileged ? (req.query?.department_id || req.hod_department_id) : req.hod_department_id;
+      const deptId = resolveHodDeptId(req);
       const excludeUserId = isPrivileged ? null : (req.user?.id || req.user?.user_id);
       const data = await HodModel.getTeachers(deptId, excludeUserId);
       res.json({ success: true, data });
@@ -265,7 +265,7 @@ class HodExclusiveFacultyController {
   static async getFacultyRoster(req, res) {
     try {
       const isPrivileged = req.user?.roles?.includes('SYSTEM_ADMIN') || req.user?.roles?.includes('ADMIN');
-      const deptId = isPrivileged ? (req.query?.department_id || req.hod_department_id) : req.hod_department_id;
+      const deptId = resolveHodDeptId(req);
       const excludeUserId = isPrivileged ? null : (req.user?.id || req.user?.user_id);
       const data = await HodModel.getFacultyRoster(deptId, excludeUserId);
       res.json({ success: true, data });
