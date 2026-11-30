@@ -1493,6 +1493,16 @@ class DeviceController {
       return res.status(err.status || 500).json({ success: false, error: { message: err.message } });
     }
   }
+
+  async clearDeviceCommandQueue(req, res) {
+    try {
+      const deviceId = parseInt(req.params.device_id, 10);
+      const result = await deviceService.clearDeviceCommandQueue(deviceId);
+      return res.json({ success: true, ...result });
+    } catch (err) {
+      return res.status(err.status || 500).json({ success: false, error: { message: err.message } });
+    }
+  }
 }
 
 module.exports = new DeviceController();

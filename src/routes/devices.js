@@ -105,6 +105,10 @@ router.get('/hod/:device_id/logs', auth, requireRole(...facultyRoles), (req, res
 // @desc    Clear Remote Diagnostic Logs for Terminal
 router.delete('/hod/:device_id/logs', auth, requireRole(...facultyRoles), (req, res) => deviceController.clearDeviceLogs(req, res));
 
+// @route   DELETE /api/v1/devices/hod/:device_id/commands
+// @desc    Clear Queued Commands for Terminal
+router.delete('/hod/:device_id/commands', auth, requireRole(...facultyRoles), (req, res) => deviceController.clearDeviceCommandQueue(req, res));
+
 // @route   POST /api/v1/devices/hod/command
 // @desc    Queue Remote Command to ESP32 (ENROLL_STUDENT, SYNC_TEMPLATES, BUZZER_CHIME)
 router.post('/hod/command', auth, requireRole(...facultyRoles), (req, res) => deviceController.queueHodDeviceCommand(req, res));

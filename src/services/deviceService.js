@@ -132,7 +132,17 @@ class DeviceService {
       ]
     );
 
-    // Fetch oldest PENDING command for this ESP32 device
+    // Auto-expire stale commands (> 2 minutes old) so old queued actions never fire unexpectedly
+    try {
+      await query(
+        `UPDATE esp32_command_queue
+         SET status = 'EXPIRED', updated_at = CURRENT_TIMESTAMP
+         WHERE device_id = ? AND status = 'PENDING' AND created_at < DATE_SUB(NOW(), INTERVAL 2 MINUTE)`,
+        [device.id]
+      );
+    } catch (_) { }
+
+    // Fetch oldest fresh PENDING command for this ESP32 device
     const pendingCmds = await query(
       `SELECT id, command_type, student_id, payload_json, created_at
        FROM esp32_command_queue
@@ -145,9 +155,21 @@ class DeviceService {
     let activeCommand = null;
     if (pendingCmds && pendingCmds.length > 0) {
       const cmd = pendingCmds[0];
+      const autoCompleteTypes = new Set([
+        'PING', 'PING_ALERT', 'CHECK_CONNECTION', 'BUZZER_CHIME',
+        'ADD_WIFI', 'SWITCH_WIFI', 'FALLBACK_WIFI', 'RESET_WIFI',
+        'SYNC_TEMPLATES', 'SET_DEFAULT_WIFI'
+      ]);
+      const nextStatus = autoCompleteTypes.has(String(cmd.command_type || '').toUpperCase())
+        ? 'COMPLETED'
+        : 'DELIVERED';
       await query(
-        `UPDATE esp32_command_queue SET status = 'DELIVERED', updated_at = CURRENT_TIMESTAMP WHERE id = ?`,
-        [cmd.id]
+        `UPDATE esp32_command_queue
+         SET status = ?,
+             completed_at = IF(? = 'COMPLETED', CURRENT_TIMESTAMP, completed_at),
+             updated_at = CURRENT_TIMESTAMP
+         WHERE id = ?`,
+        [nextStatus, nextStatus, cmd.id]
       );
       let parsedPayload = {};
       try {
@@ -548,6 +570,32 @@ class DeviceService {
         second: '2-digit',
         hour12: true
       });
+
+      // Prevent duplicate attendance marking if student already has a VERIFIED scan today
+      const existingToday = await query(
+        `SELECT id FROM iot_attendance_events
+         WHERE student_id = ? AND scan_date = ? AND verification_status = 'VERIFIED'
+         LIMIT 1`,
+        [student.id, scanDateStr]
+      );
+      if (existingToday && existingToday.length > 0) {
+        duplicates++;
+        confirmations.push({
+          event_id,
+          student_id: student.id,
+          slot_id: slotId,
+          full_name: student.full_name,
+          class_roll_no: student.class_roll_no,
+          official_enrollment_no: student.official_enrollment_no,
+          time: formattedTime12h,
+          status: 'ALREADY_MARKED',
+          oled_title: 'ALREADY MARKED',
+          oled_line1: student.full_name,
+          oled_line2: 'Already Marked Today',
+          oled_line3: `Time: ${formattedTime12h}`
+        });
+        continue;
+      }
 
       let scanInserted = false;
       try {
@@ -1062,6 +1110,11 @@ class DeviceService {
   async clearDeviceLogs(deviceId) {
     await query(`DELETE FROM device_logs WHERE device_id = ?`, [deviceId]);
     return { success: true, message: 'Remote device logs cleared.' };
+  }
+
+  async clearDeviceCommandQueue(deviceId) {
+    await query(`DELETE FROM esp32_command_queue WHERE device_id = ?`, [deviceId]);
+    return { success: true, message: 'Command queue cleared.' };
   }
 }
 
