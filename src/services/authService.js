@@ -957,12 +957,12 @@ class AuthService {
       }
       await query(`UPDATE users SET google_sub = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?`, [googleSub, state.userId]);
       const roleRows = await query(
-        `SELECT r.name FROM roles r INNER JOIN user_roles ur ON ur.role_id = r.id WHERE ur.user_id = ?`,
+        `SELECT role FROM user_roles WHERE user_id = ?`,
         [state.userId]
       );
       return {
         action: 'LINK',
-        roles: roleRows.map(r => r.name),
+        roles: roleRows.map(r => r.role),
         google_email: email,
         google_name: profile.name,
         picture: profile.picture,

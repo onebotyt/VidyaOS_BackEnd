@@ -434,6 +434,11 @@ class AuthController {
         `);
       }
 
+      const webSessionId = require('crypto').randomUUID();
+      if (result && (result.access_token || (result.tokens && result.tokens.access_token))) {
+        setDesktopAuthResult(webSessionId, { status: 'completed', payload: result });
+      }
+
       setAuthCookies(res, result);
 
       return res.send(`
@@ -476,28 +481,7 @@ class AuthController {
               } else if (payload.action === 'NOT_REGISTERED') {
                 window.location.href = origin + '/login/register/index.html?role=student&google_email=' + encodeURIComponent(payload.google_email) + '&google_name=' + encodeURIComponent(payload.google_name || '') + '&google_sub=' + encodeURIComponent(payload.google_sub || '');
               } else if (payload.access_token || (payload.tokens && payload.tokens.access_token)) {
-                const token = payload.access_token || payload.tokens.access_token;
-                let target = '/faculty/dashboard/index.html';
-                if (payload.user && payload.user.roles && payload.user.roles.includes('STUDENT')) {
-                  target = '/student/dashboard/index.html';
-                } else if (payload.user && payload.user.roles && (payload.user.roles.includes('SYSTEM_ADMIN') || payload.user.roles.includes('ADMIN'))) {
-                  target = '/admin/dashboard/index.html';
-                }
-                try {
-                  if (payload.user) {
-                    localStorage.setItem('user', JSON.stringify(payload.user));
-                    localStorage.setItem('currentUser', JSON.stringify(payload.user));
-                    localStorage.setItem('vidyaos_user', JSON.stringify(payload.user));
-                  }
-                  if (token) {
-                    localStorage.setItem('access_token', token);
-                    localStorage.setItem('accessToken', token);
-                    localStorage.setItem('token', token);
-                    localStorage.setItem('vidyaos_token', token);
-                  }
-                } catch (_) {}
-                // Clean URL redirect: Zero tokens in query string!
-                window.location.href = origin + target;
+                window.location.href = origin + '/login/index.html?google_session=' + encodeURIComponent(${JSON.stringify(webSessionId)});
               } else {
                 const roles = Array.isArray(payload.roles) ? payload.roles : [];
                 let profilePath = '/faculty/profile/index.html?google_linked=1';
