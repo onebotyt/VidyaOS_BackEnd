@@ -158,51 +158,9 @@ async function verifyGoogleToken(idToken) {
 
 // ─── Session helpers ──────────────────────────────────────
 async function enforceSingleActiveSession(userId, clientInfo = {}) {
-  if (process.env.NODE_ENV === 'development' || process.env.NODE_ENV === 'test') {
-    // In local development, preserve sessions across multiple testing windows/devices
-    return;
-  }
-  const deviceId = clientInfo.deviceId || clientInfo.device_id || null;
-  const isTestDevice = Boolean(deviceId && (deviceId.includes('test') || deviceId.includes('rbactest') || deviceId.includes('apitest') || deviceId.includes('selfregtest')));
-
-  // Active session threshold: is_revoked = 0, not expired, and active within the last 24 hours
-  const activeSessions = await query(
-    `SELECT id, device_id, ip_address, user_agent, last_active_at, created_at
-     FROM user_sessions
-     WHERE user_id = ? 
-       AND is_revoked = 0 
-       AND expires_at > CURRENT_TIMESTAMP
-       AND DATE_ADD(last_active_at, INTERVAL 24 HOUR) > NOW()
-     ORDER BY id DESC`,
-    [userId]
-  );
-
-  if (activeSessions && activeSessions.length > 0) {
-    if (isTestDevice) {
-      // Automated test scripts only clean up test sessions — never touch human user browser sessions
-      await query(
-        `UPDATE user_sessions 
-         SET is_revoked = 1, updated_at = CURRENT_TIMESTAMP 
-         WHERE user_id = ? AND is_revoked = 0 AND (device_id LIKE '%test%' OR device_id LIKE 'rbactest%' OR device_id LIKE 'apitest%' OR device_id LIKE 'selfregtest%')`,
-        [userId]
-      );
-    } else if (deviceId) {
-      // Real logins keep same-device browser tabs intact
-      await query(
-        `UPDATE user_sessions 
-         SET is_revoked = 1, updated_at = CURRENT_TIMESTAMP 
-         WHERE user_id = ? AND is_revoked = 0 AND (device_id IS NULL OR device_id != ?)`,
-        [userId, deviceId]
-      );
-    } else {
-      await query(
-        `UPDATE user_sessions 
-         SET is_revoked = 1, updated_at = CURRENT_TIMESTAMP 
-         WHERE user_id = ? AND is_revoked = 0`,
-        [userId]
-      );
-    }
-  }
+  // Multi-device login enabled: allow concurrent active sessions across Mobile App, Desktop App, and Web.
+  // Explicit logout / logout-all endpoints still revoke sessions as requested.
+  return;
 }
 
 async function persistSession(userId, clientInfo = {}) {
